@@ -1,55 +1,21 @@
+const S = window.SmartSearchShared;
+
 let currentHost = "";
 let currentProfileKey = "";
 let activeTabId = null;
+let currentLayout = S.clone(S.DEFAULT_BLOCK_LAYOUT);
+let statusTimer = null;
 
-const DEFAULT_BLOCK_LAYOUT = [
-  { id: "chips", label: "📌 Любимые теги (верхняя панель)", enabled: true },
-  { id: "favorites", label: "★ Избранные запросы", enabled: true },
-  { id: "frequent", label: "🔥 Частые теги (из вашего поиска)", enabled: true },
-  { id: "history", label: "🕒 История поиска", enabled: true },
-  { id: "autocomplete", label: "💡 Подсказки по вводу (автодополнение)", enabled: false },
-  { id: "capsules", label: "💊 Капсулы слов текущего запроса", enabled: false },
-  { id: "operators", label: "🛠 Кнопки операторов и рубрик сайта", enabled: false },
-  { id: "catalog", label: "📚 Вкладки категорий и база тегов", enabled: false }
-];
-
-let currentLayout = JSON.parse(JSON.stringify(DEFAULT_BLOCK_LAYOUT));
-
-function normalizeBlockLayout(savedLayout) {
-  if (!Array.isArray(savedLayout) || !savedLayout.length) {
-    return JSON.parse(JSON.stringify(DEFAULT_BLOCK_LAYOUT));
-  }
-  const map = new Map(DEFAULT_BLOCK_LAYOUT.map(b => [b.id, { ...b }]));
-  const result = [];
-  for (const item of savedLayout) {
-    if (item && map.has(item.id)) {
-      const def = map.get(item.id);
-      result.push({ id: item.id, label: def.label, enabled: Boolean(item.enabled) });
-      map.delete(item.id);
-    }
-  }
-  for (const rem of map.values()) {
-    result.push(rem);
-  }
-  return result;
-}
-
-function getProfileKey(hostname) {
-  const host = (hostname || "").replace(/^www\./, "").toLowerCase();
-  if (host === "nyaa.si" || host === "nyaa.land" || host.endsWith(".nyaa.si") || host.endsWith(".nyaa.land")) {
-    return "nyaa.si";
-  }
-  if (host === "e-hentai.org" || host === "exhentai.org" || host.endsWith(".e-hentai.org") || host.endsWith(".exhentai.org")) {
-    return "exhentai.org";
-  }
-  return host;
-}
-
-function showStatus(text) {
+function showStatus(text, isError = false) {
   const el = document.getElementById("status-msg");
+  if (!el) return;
   el.textContent = text;
+  el.classList.toggle("error", Boolean(isError));
   el.style.display = "block";
-  setTimeout(() => { el.style.display = "none"; }, 2600);
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => {
+    el.style.display = "none";
+  }, isError ? 5000 : 2800);
 }
 
 function renderBlockList() {
@@ -102,28 +68,50 @@ async function initPopup() {
   const tab = tabs[0];
   if (tab && tab.url && tab.url.startsWith("http")) {
     activeTabId = tab.id;
-    currentHost = new URL(tab.url).hostname.replace(/^www\./, "").toLowerCase();
-    currentProfileKey = getProfileKey(currentHost);
+    currentHost = S.cleanHostname(new URL(tab.url).hostname);
+    currentProfileKey = S.getProfileKey(currentHost);
     document.getElementById("current-domain").textContent = `Включить на ${currentHost}`;
+    document.getElementById("site-toggle").disabled = false;
+    document.getElementById("pick-input-btn").disabled = false;
   } else {
+    activeTabId = null;
+    currentHost = "";
+    currentProfileKey = "";
     document.getElementById("current-domain").textContent = "Системная вкладка";
     document.getElementById("domain-status").textContent = "Откройте сайт для настройки";
     document.getElementById("site-toggle").disabled = true;
     document.getElementById("pick-input-btn").disabled = true;
   }
 
-  const data = await chrome.storage.local.get(["enabledDomains", "siteProfiles", "settings", "customTagDatabase", "blockLayout"]);
-  const enabledDomains = data.enabledDomains || [];
-  const settings = data.settings || { pageTagHover: true };
-  currentLayout = normalizeBlockLayout(data.blockLayout);
+  const data = await chrome.storage.local.get([
+    "enabledDomains",
+    "disabledDomains",
+    "settings",
+    "customTagDatabase",
+    "blockLayout",
+    "lastAutoBackup"
+  ]);
+
+  const enabledDomains = Array.isArray(data.enabledDomains) ? data.enabledDomains : S.DEFAULT_ENABLED_DOMAINS;
+  const disabledDomains = Array.isArray(data.disabledDomains) ? data.disabledDomains : [];
+  const settings = { ...S.DEFAULT_SETTINGS, ...(data.settings && typeof data.settings === "object" ? data.settings : {}) };
+  currentLayout = S.normalizeBlockLayout(data.blockLayout);
   renderBlockList();
 
   document.getElementById("hover-collect-toggle").checked = settings.pageTagHover !== false;
+  document.getElementById("ru-translate-toggle").checked = Boolean(settings.showRuTranslations);
+  document.getElementById("side-mode-toggle").checked = settings.panelMode === "side";
+
   const customTags = Array.isArray(data.customTagDatabase) ? data.customTagDatabase : [];
   document.getElementById("custom-db-count").textContent = `${customTags.length.toLocaleString("ru-RU")} тегов`;
 
+  const rollbackBtn = document.getElementById("rollback-btn");
+  if (rollbackBtn) {
+    rollbackBtn.style.display = data.lastAutoBackup && data.lastAutoBackup.snapshot ? "block" : "none";
+  }
+
   if (currentHost) {
-    const isEnabled = enabledDomains.some(d => currentHost === d || currentHost.endsWith("." + d));
+    const isEnabled = S.isDomainEnabled(currentHost, enabledDomains, disabledDomains);
     document.getElementById("site-toggle").checked = isEnabled;
     document.getElementById("domain-status").textContent = isEnabled
       ? `Отдельная память поиска (${currentProfileKey})`
@@ -132,7 +120,7 @@ async function initPopup() {
 }
 
 document.getElementById("reset-layout-btn").addEventListener("click", async () => {
-  currentLayout = JSON.parse(JSON.stringify(DEFAULT_BLOCK_LAYOUT));
+  currentLayout = S.clone(S.DEFAULT_BLOCK_LAYOUT);
   await chrome.storage.local.set({ blockLayout: currentLayout });
   renderBlockList();
   showStatus("Конструктор сброшен по умолчанию!");
@@ -140,121 +128,85 @@ document.getElementById("reset-layout-btn").addEventListener("click", async () =
 
 document.getElementById("site-toggle").addEventListener("change", async (e) => {
   if (!currentHost) return;
-  const { enabledDomains = [], siteProfiles = {} } = await chrome.storage.local.get(["enabledDomains", "siteProfiles"]);
-  let updated;
-  if (e.target.checked) {
-    updated = enabledDomains.includes(currentHost) ? enabledDomains : [...enabledDomains, currentHost];
-    if (!siteProfiles[currentProfileKey] || !Array.isArray(siteProfiles[currentProfileKey].chips) || siteProfiles[currentProfileKey].chips.length === 0) {
-      const defChips = currentProfileKey.includes("exhentai")
-        ? ["language:russian$", "language:english$", "language:translated$", "other:uncensored$", "other:\"full color$\"", "female:\"sole female$\"", "male:\"sole male$\"", "female:\"big breasts$\"", "-male:yaoi$"]
-        : currentProfileKey.includes("nhentai")
-        ? ["russian", "english", "translated", "\"full color\"", "uncensored", "\"sole female\"", "\"sole male\"", "\"big breasts\"", "-yaoi"]
-        : currentProfileKey.includes("booru")
-        ? ["1girl", "solo", "highres", "absurdres", "long_hair", "breasts", "order:score", "-animated"]
-        : ["1080p", "Russian", "English", "Uncensored", "Full Color"];
-      siteProfiles[currentProfileKey] = {
-        chips: defChips,
-        favorites: siteProfiles[currentProfileKey]?.favorites || [],
-        history: siteProfiles[currentProfileKey]?.history || [],
-        tagStats: siteProfiles[currentProfileKey]?.tagStats || {},
-        ignoredTags: siteProfiles[currentProfileKey]?.ignoredTags || []
-      };
-      await chrome.storage.local.set({ siteProfiles });
-    }
-    document.getElementById("domain-status").textContent = `Отдельная память поиска (${currentProfileKey})`;
+  const enabled = e.target.checked;
+  const res = await chrome.runtime.sendMessage({
+    type: "SET_DOMAIN_ENABLED",
+    hostname: currentHost,
+    enabled
+  });
+  if (res && res.ok) {
+    document.getElementById("domain-status").textContent = enabled
+      ? `Отдельная память поиска (${currentProfileKey})`
+      : "Выключено на этом сайте";
+    showStatus(enabled ? `Включено для ${currentHost}` : `Выключено для ${currentHost}`);
   } else {
-    updated = enabledDomains.filter(d => d !== currentHost && !currentHost.endsWith("." + d));
-    document.getElementById("domain-status").textContent = "Выключено на этом сайте";
+    showStatus(res?.error || "Не удалось сохранить настройку домена", true);
+    await initPopup();
   }
-  await chrome.storage.local.set({ enabledDomains: updated });
 });
 
 document.getElementById("hover-collect-toggle").addEventListener("change", async (e) => {
-  const { settings = {} } = await chrome.storage.local.get(["settings"]);
-  settings.pageTagHover = e.target.checked;
-  await chrome.storage.local.set({ settings });
+  await chrome.runtime.sendMessage({
+    type: "UPDATE_SETTINGS",
+    patch: { pageTagHover: e.target.checked }
+  });
   showStatus(e.target.checked ? "Сбор тегов включён" : "Сбор тегов выключен");
+});
+
+document.getElementById("ru-translate-toggle").addEventListener("change", async (e) => {
+  await chrome.runtime.sendMessage({
+    type: "UPDATE_SETTINGS",
+    patch: { showRuTranslations: e.target.checked }
+  });
+  showStatus(e.target.checked ? "Русский перевод на кнопках включён" : "Русский перевод только во всплывающей подсказке");
+});
+
+document.getElementById("side-mode-toggle").addEventListener("change", async (e) => {
+  await chrome.runtime.sendMessage({
+    type: "UPDATE_SETTINGS",
+    patch: { panelMode: e.target.checked ? "side" : "below", panelPos: null }
+  });
+  showStatus(e.target.checked ? "Панель будет открываться сбоку" : "Панель вернётся под строку поиска");
 });
 
 document.getElementById("pick-input-btn").addEventListener("click", async () => {
   if (!activeTabId) return;
-  chrome.tabs.sendMessage(activeTabId, { type: "START_PICKER" }).catch(() => {});
-  window.close();
-});
-
-function parseExternalTagFile(filename, rawText) {
-  const parsedTags = [];
-  const lowerName = filename.toLowerCase();
-  const catMap = { "0": "general", "1": "artist", "3": "copyright", "4": "character", "5": "meta" };
-
-  if (lowerName.endsWith(".json")) {
-    const json = JSON.parse(rawText);
-    if (Array.isArray(json)) {
-      for (const item of json) {
-        if (typeof item === "string") {
-          parsedTags.push({ t: item.trim(), c: "general", p: 100 });
-        } else if (item && (item.t || item.tag || item.name)) {
-          parsedTags.push({
-            t: String(item.t || item.tag || item.name).trim(),
-            c: String(item.c || item.category || item.type || "general"),
-            p: Number(item.p || item.count || 100) || 100
-          });
-        }
-      }
-    } else if (json && Array.isArray(json.data)) {
-      for (const nsObj of json.data) {
-        const ns = nsObj.namespace || "general";
-        if (ns === "rows") continue;
-        const dataMap = nsObj.data || {};
-        for (const tagKey of Object.keys(dataMap)) {
-          const fullTag = ns === "misc" || ns === "reclass" ? tagKey : `${ns}:${tagKey}`;
-          parsedTags.push({ t: fullTag, c: ns, p: 500 });
-        }
-      }
-    }
-  } else {
-    const lines = rawText.split(/\r?\n/);
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim();
-      if (!line || line.startsWith("#")) continue;
-      const parts = line.split(",");
-      const tag = parts[0].replace(/^"|"$/g, "").trim();
-      if (!tag || tag === "tag" || tag === "name") continue;
-      const catCode = (parts[1] || "").trim();
-      const count = parseInt(parts[2] || "100", 10) || 100;
-      parsedTags.push({
-        t: tag,
-        c: catMap[catCode] || "general",
-        p: count
-      });
-    }
+  try {
+    await chrome.tabs.sendMessage(activeTabId, { type: "START_PICKER" });
+    window.close();
+  } catch (err) {
+    showStatus("Обновите вкладку сайта (F5) и нажмите ещё раз", true);
   }
-
-  parsedTags.sort((a, b) => (b.p || 0) - (a.p || 0));
-  return parsedTags.slice(0, 100000);
-}
+});
 
 document.getElementById("import-tagdb-btn").addEventListener("click", () => {
   document.getElementById("import-tagdb-file").click();
 });
 
 document.getElementById("import-tagdb-file").addEventListener("change", (e) => {
-  const file = e.target.files[0];
+  const input = e.target;
+  const file = input.files && input.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = async (ev) => {
     try {
-      const tags = parseExternalTagFile(file.name, ev.target.result);
+      const tags = S.parseExternalTagFile(file.name, ev.target.result);
       if (!tags.length) {
-        showStatus("Не удалось распознать теги в файле");
+        showStatus("Не удалось распознать теги в файле", true);
         return;
       }
       await chrome.storage.local.set({ customTagDatabase: tags });
       document.getElementById("custom-db-count").textContent = `${tags.length.toLocaleString("ru-RU")} тегов`;
       showStatus(`Загружено ${tags.length.toLocaleString("ru-RU")} тегов!`);
     } catch (err) {
-      alert("Ошибка разбора базы тегов: " + err.message);
+      showStatus("Ошибка разбора базы тегов: " + err.message, true);
+    } finally {
+      input.value = "";
     }
+  };
+  reader.onerror = () => {
+    showStatus("Не удалось прочитать файл базы тегов", true);
+    input.value = "";
   };
   reader.readAsText(file);
 });
@@ -266,15 +218,23 @@ document.getElementById("clear-tagdb-btn").addEventListener("click", async () =>
 });
 
 document.getElementById("export-btn").addEventListener("click", async () => {
-  const allData = await chrome.storage.local.get(["enabledDomains", "siteProfiles", "customSelectors", "settings", "blockLayout"]);
-  const blob = new Blob([JSON.stringify(allData, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "nyaa-smart-search-backup.json";
-  a.click();
-  URL.revokeObjectURL(url);
-  showStatus("Профили экспортированы!");
+  try {
+    const res = await chrome.runtime.sendMessage({ type: "EXPORT_BACKUP" });
+    if (!res || !res.ok) {
+      showStatus(res?.error || "Ошибка экспорта", true);
+      return;
+    }
+    const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "nyaa-smart-search-backup.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showStatus("Профили экспортированы!");
+  } catch (err) {
+    showStatus("Ошибка экспорта: " + err.message, true);
+  }
 });
 
 document.getElementById("import-btn").addEventListener("click", () => {
@@ -282,20 +242,41 @@ document.getElementById("import-btn").addEventListener("click", () => {
 });
 
 document.getElementById("import-file").addEventListener("change", (e) => {
-  const file = e.target.files[0];
+  const input = e.target;
+  const file = input.files && input.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = async (ev) => {
     try {
       const parsed = JSON.parse(ev.target.result);
-      await chrome.storage.local.set(parsed);
-      initPopup();
-      showStatus("Профили успешно импортированы!");
+      const res = await chrome.runtime.sendMessage({ type: "IMPORT_BACKUP", payload: parsed });
+      if (!res || !res.ok) {
+        showStatus("Импорт отклонён: " + (res?.error || "неверный формат"), true);
+        return;
+      }
+      await initPopup();
+      showStatus(`Импортировано! Профилей: ${res.summary?.profileCount ?? 0} (доступен откат)`);
     } catch (err) {
-      alert("Ошибка чтения файла JSON");
+      showStatus("Ошибка чтения файла JSON: неверный синтаксис", true);
+    } finally {
+      input.value = "";
     }
   };
+  reader.onerror = () => {
+    showStatus("Не удалось прочитать файл резервной копии", true);
+    input.value = "";
+  };
   reader.readAsText(file);
+});
+
+document.getElementById("rollback-btn").addEventListener("click", async () => {
+  const res = await chrome.runtime.sendMessage({ type: "ROLLBACK_IMPORT" });
+  if (res && res.ok) {
+    await initPopup();
+    showStatus("Прежние профили восстановлены!");
+  } else {
+    showStatus(res?.error || "Не удалось выполнить откат", true);
+  }
 });
 
 initPopup();

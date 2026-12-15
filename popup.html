@@ -101,7 +101,10 @@
       transition: background 0.12s;
     }
     .btn-full:hover { background: #383838; color: #fff; }
+    .btn-full:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-danger:hover { background: #4a1c26; color: #ff809b; border-color: #7a293b; }
+    .btn-warn { background: #352915; border-color: #6b4c1b; color: #fcd34d; }
+    .btn-warn:hover { background: #4a391b; color: #fff3d1; }
 
     /* Block Constructor in Popup */
     .block-list {
@@ -150,6 +153,10 @@
       color: #4ade80;
       margin-top: 6px;
       display: none;
+      line-height: 1.35;
+    }
+    .status-msg.error {
+      color: #f87171;
     }
   </style>
 </head>
@@ -159,14 +166,14 @@
       <span class="brand-dot"></span>
       <span>Smart Search Bar</span>
     </div>
-    <span style="font-size:11px;color:#888;">v3.4 • nhentai Style</span>
+    <span style="font-size:11px;color:#888;">v3.5 • nhentai Style</span>
   </div>
 
   <div class="section">
     <div class="toggle-row">
       <div>
-        <div class="domain-label" id="current-domain">nyaa.si</div>
-        <div class="sub-label" id="domain-status">Активно на этом сайте</div>
+        <div class="domain-label" id="current-domain">Загрузка...</div>
+        <div class="sub-label" id="domain-status">Проверка вкладки...</div>
       </div>
       <label class="switch">
         <input type="checkbox" id="site-toggle">
@@ -174,6 +181,26 @@
       </label>
     </div>
     <button class="btn-full" id="pick-input-btn">🎯 Указать строку поиска кликом</button>
+    <div class="toggle-row" style="margin-top:8px;">
+      <div>
+        <div style="font-size:12.5px;font-weight:500;color:#ddd;">Панель сбоку (не перекрывать меню сайта)</div>
+        <div class="sub-label">Сдвигает окно в сторону • или Alt+S / «Скрыть»</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="side-mode-toggle">
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="toggle-row" style="margin-top:8px;">
+      <div>
+        <div style="font-size:12.5px;font-weight:500;color:#ddd;">Русский перевод на кнопках</div>
+        <div class="sub-label">Показывать подсказку перевода прямо на чипсах</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="ru-translate-toggle">
+        <span class="slider"></span>
+      </label>
+    </div>
     <div class="toggle-row" style="margin-top:8px;">
       <div>
         <div style="font-size:12.5px;font-weight:500;color:#ddd;">Сбор тегов со страниц (+)</div>
@@ -213,10 +240,12 @@
       <button class="btn-full" id="export-btn" style="margin-top:4px;">⬇ Экспорт</button>
       <button class="btn-full" id="import-btn" style="margin-top:4px;">⬆ Импорт</button>
     </div>
+    <button class="btn-full btn-warn" id="rollback-btn" style="display:none;">↩ Откатить последний импорт</button>
     <input type="file" id="import-file" accept=".json" style="display:none;">
     <div class="status-msg" id="status-msg">Сохранено!</div>
   </div>
 
+  <script src="shared.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

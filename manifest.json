@@ -1,14 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Smart Search Favorites & Bar (v3.4 nhentai Design Edition)",
-  "version": "3.4.0",
-  "description": "Дизайн, шрифты и воздушные отступы в стиле nhentai.net, конструктор блоков и авто-память вводимых тегов для каждого сайта.",
+  "name": "Smart Search Favorites & Bar (v3.5 nhentai Design Edition)",
+  "version": "3.5.0",
+  "description": "Дизайн, шрифты и воздушные отступы в стиле nhentai.net, конструктор блоков, скрытие/сдвиг панели и авто-память вводимых тегов для каждого сайта.",
   "permissions": [
     "storage",
     "unlimitedStorage",
     "contextMenus",
-    "activeTab",
-    "scripting"
+    "activeTab"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -30,6 +29,7 @@
         "<all_urls>"
       ],
       "js": [
+        "shared.js",
         "content.js"
       ],
       "run_at": "document_idle"

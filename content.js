@@ -2,81 +2,21 @@
   if (window.__nyaaSmartSearchLoaded) return;
   window.__nyaaSmartSearchLoaded = true;
 
-  const DEFAULT_BLOCK_LAYOUT = [
-    { id: "chips", label: "📌 Любимые теги (верхняя панель)", enabled: true },
-    { id: "favorites", label: "★ Избранные запросы", enabled: true },
-    { id: "frequent", label: "🔥 Частые теги (из вашего поиска на сайте)", enabled: true },
-    { id: "history", label: "🕒 История поиска", enabled: true },
-    { id: "autocomplete", label: "💡 Подсказки по вводу (автодополнение)", enabled: false },
-    { id: "capsules", label: "💊 Капсулы слов текущего запроса", enabled: false },
-    { id: "operators", label: "🛠 Кнопки операторов и рубрик сайта", enabled: false },
-    { id: "catalog", label: "📚 Вкладки категорий и база тегов", enabled: false }
-  ];
-
-  const DEFAULT_SITE_PROFILES = {
-    "nyaa.si": {
-      chips: ["[SubsPlease]", "1080p", "HEVC", "Batch", "10bit", "[Erai-raws]", "Dual Audio", "-chinese"],
-      favorites: [
-        { id: "fav_default_1", text: "(Uncensored)", category: "", filter: "", addedAt: 1700000000005 },
-        { id: "fav_default_2", text: "[SubsPlease] 1080p", category: "1_2", filter: "0", addedAt: 1700000000000 },
-        { id: "fav_default_3", text: "[Erai-raws] 1080p HEVC", category: "", filter: "", addedAt: 1700000000002 },
-        { id: "fav_default_4", text: "1080p Batch", category: "", filter: "", addedAt: 1700000000003 }
-      ]
-    },
-    "nhentai.net": {
-      chips: [
-        "russian", "english", "translated", "\"full color\"", "uncensored",
-        "\"sole female\"", "\"sole male\"", "\"big breasts\"", "stockings",
-        "nakadashi", "defloration", "milf", "-yaoi"
-      ],
-      favorites: [
-        { id: "fav_nh_1", text: "russian translated", category: "", filter: "", addedAt: 1700000000010 },
-        { id: "fav_nh_2", text: "english \"full color\" uncensored", category: "", filter: "", addedAt: 1700000000011 }
-      ]
-    },
-    "exhentai.org": {
-      chips: [
-        "language:russian$", "language:english$", "language:translated$",
-        "other:uncensored$", "other:\"full color$\"", "female:\"sole female$\"",
-        "male:\"sole male$\"", "female:\"big breasts$\"", "female:stockings$",
-        "female:nakadashi$", "female:defloration$", "female:milf$", "-male:yaoi$"
-      ],
-      favorites: [
-        { id: "fav_eh_1", text: "language:russian$", category: "", filter: "", addedAt: 1700000000020 },
-        { id: "fav_eh_2", text: "language:english$ language:translated$ other:uncensored$", category: "", filter: "", addedAt: 1700000000021 }
-      ]
-    },
-    "danbooru.donmai.us": {
-      chips: [
-        "1girl", "solo", "highres", "absurdres", "long_hair", "breasts",
-        "looking_at_viewer", "blush", "thighhighs", "order:score", "rating:general", "-animated"
-      ],
-      favorites: [
-        { id: "fav_db_1", text: "1girl solo highres order:score", category: "", filter: "", addedAt: 1700000000030 }
-      ]
-    },
-    "gelbooru.com": {
-      chips: [
-        "1girl", "solo", "highres", "absurdres", "long_hair", "breasts",
-        "looking_at_viewer", "thighhighs", "uncensored", "sort:score:desc", "-animated"
-      ],
-      favorites: [
-        { id: "fav_gb_1", text: "1girl solo highres sort:score:desc", category: "", filter: "", addedAt: 1700000000040 }
-      ]
-    }
-  };
+  const S = window.SmartSearchShared;
+  if (!S) return;
 
   let state = {
-    enabledDomains: ["nyaa.si", "nyaa.land", "sukebei.nyaa.si", "nhentai.net", "exhentai.org", "e-hentai.org", "danbooru.donmai.us", "gelbooru.com"],
-    siteProfiles: {},
+    enabledDomains: S.clone(S.DEFAULT_ENABLED_DOMAINS),
+    disabledDomains: [],
     chips: [],
     favorites: [],
     history: [],
     tagStats: {},
     ignoredTags: [],
-    blockLayout: JSON.parse(JSON.stringify(DEFAULT_BLOCK_LAYOUT)),
+    nhLocalStorageSynced: false,
+    blockLayout: S.clone(S.DEFAULT_BLOCK_LAYOUT),
     customSelectors: {},
-    settings: { pageTagHover: true, maxFrequentTags: 12 },
+    settings: { ...S.DEFAULT_SETTINGS },
     customTagDatabase: [],
     customDbLoaded: false,
     builtinTagDb: null,
@@ -85,6 +25,7 @@
     showAllFrequent: false,
     showLayoutModal: false,
     editingId: null,
+    draftNewFav: null,
     addingChipInline: false,
     activeTabGroup: "top",
     pickingElement: false
@@ -102,49 +43,30 @@
   let hoverPillShadow = null;
   let toastEl = null;
   let hoveredTagText = "";
+  let hoverHideTimer = null;
   let isDropdownOpen = false;
+  let isPanelSuppressed = false;
   let globalListenersAttached = false;
-  let dragSrcIndex = null;
+  let dragSrcFavId = null;
   let searchDebounceTimer = null;
   let lastAutoRecordedUrlQuery = "";
+  let cachedTagDescMap = null;
+  let cachedTagPool = null;
+  let contextInvalidated = false;
+
+  const SESSION_REC_KEY = "__ss_last_recorded_v35";
+  const SESSION_URL_KEY = "__ss_last_url_v35";
 
   function getCleanHostname() {
-    return location.hostname.replace(/^www\./, "").toLowerCase();
+    return S.cleanHostname(location.hostname);
   }
 
   function getProfileKey() {
-    const host = getCleanHostname();
-    if (host === "nyaa.si" || host === "nyaa.land" || host.endsWith(".nyaa.si") || host.endsWith(".nyaa.land")) {
-      return "nyaa.si";
-    }
-    if (host === "e-hentai.org" || host === "exhentai.org" || host.endsWith(".e-hentai.org") || host.endsWith(".exhentai.org")) {
-      return "exhentai.org";
-    }
-    return host;
+    return S.getProfileKey(location.hostname);
   }
 
   function getSiteCategory() {
-    const key = getProfileKey();
-    if (key === "nyaa.si" || key.includes("sukebei")) return "nyaa";
-    if (key.includes("exhentai") || key.includes("e-hentai")) return "exhentai";
-    if (key.includes("nhentai") || key.includes("hitomi") || key.includes("pururin")) return "nhentai";
-    if (key.includes("booru") || key.includes("rule34") || key.includes("yande") || key.includes("konachan")) return "booru";
-    return "all";
-  }
-
-  function getDefaultProfileForCurrentSite() {
-    const key = getProfileKey();
-    if (DEFAULT_SITE_PROFILES[key]) {
-      return JSON.parse(JSON.stringify(DEFAULT_SITE_PROFILES[key]));
-    }
-    const cat = getSiteCategory();
-    if (cat === "exhentai") return JSON.parse(JSON.stringify(DEFAULT_SITE_PROFILES["exhentai.org"]));
-    if (cat === "nhentai") return JSON.parse(JSON.stringify(DEFAULT_SITE_PROFILES["nhentai.net"]));
-    if (cat === "booru") return JSON.parse(JSON.stringify(DEFAULT_SITE_PROFILES["danbooru.donmai.us"]));
-    return {
-      chips: ["1080p", "Russian", "English", "Uncensored", "Full Color"],
-      favorites: []
-    };
+    return S.getSiteCategory(getProfileKey());
   }
 
   function isNyaaSite() {
@@ -152,27 +74,84 @@
   }
 
   function isSiteEnabled() {
-    const host = getCleanHostname();
-    return (state.enabledDomains || []).some(d => host === d || host.endsWith("." + d));
+    return S.isDomainEnabled(location.hostname, state.enabledDomains, state.disabledDomains);
   }
 
-  function normalizeBlockLayout(savedLayout) {
-    if (!Array.isArray(savedLayout) || !savedLayout.length) {
-      return JSON.parse(JSON.stringify(DEFAULT_BLOCK_LAYOUT));
-    }
-    const map = new Map(DEFAULT_BLOCK_LAYOUT.map(b => [b.id, { ...b }]));
-    const result = [];
-    for (const item of savedLayout) {
-      if (item && map.has(item.id)) {
-        const def = map.get(item.id);
-        result.push({ id: item.id, label: def.label, enabled: Boolean(item.enabled) });
-        map.delete(item.id);
+  function invalidateTagCaches() {
+    cachedTagDescMap = null;
+    cachedTagPool = null;
+  }
+
+  function isContextInvalidatedError(err) {
+    const msg = String(err?.message || err || "");
+    return msg.includes("Extension context invalidated") || msg.includes("Receiving end does not exist");
+  }
+
+  async function safeStorageGet(keys) {
+    try {
+      return await chrome.storage.local.get(keys);
+    } catch (err) {
+      if (isContextInvalidatedError(err)) {
+        contextInvalidated = true;
       }
+      return null;
     }
-    for (const rem of map.values()) {
-      result.push(rem);
+  }
+
+  async function safeStorageSet(obj) {
+    try {
+      await chrome.storage.local.set(obj);
+      return true;
+    } catch (err) {
+      if (isContextInvalidatedError(err)) {
+        contextInvalidated = true;
+        showToast("Расширение обновлено — нажмите F5");
+      }
+      return false;
     }
-    return result;
+  }
+
+  async function safeSendMessage(msg) {
+    try {
+      return await chrome.runtime.sendMessage(msg);
+    } catch (err) {
+      if (isContextInvalidatedError(err)) {
+        contextInvalidated = true;
+        showToast("Расширение обновлено — нажмите F5");
+      }
+      return { ok: false, invalidated: contextInvalidated, error: err?.message || String(err) };
+    }
+  }
+
+  function applyProfileToState(profile) {
+    if (!profile || typeof profile !== "object") return;
+    state.chips = Array.isArray(profile.chips) ? [...profile.chips] : [];
+    state.favorites = Array.isArray(profile.favorites) ? profile.favorites.map(f => ({ ...f })) : [];
+    state.history = Array.isArray(profile.history) ? profile.history.map(h => ({ ...h })) : [];
+    state.tagStats = profile.tagStats && typeof profile.tagStats === "object" ? { ...profile.tagStats } : {};
+    state.ignoredTags = Array.isArray(profile.ignoredTags) ? [...profile.ignoredTags] : [];
+    state.nhLocalStorageSynced = Boolean(profile.nhLocalStorageSynced);
+  }
+
+  async function sendProfileOp(op, payload = {}) {
+    const res = await safeSendMessage({
+      type: "PROFILE_OP",
+      profileKey: getProfileKey(),
+      op,
+      payload
+    });
+    if (res && res.profile) {
+      applyProfileToState(res.profile);
+    }
+    return res;
+  }
+
+  async function updateSettingsPatch(patch) {
+    state.settings = { ...state.settings, ...patch };
+    const res = await safeSendMessage({ type: "UPDATE_SETTINGS", patch });
+    if (res && res.settings) {
+      state.settings = { ...S.DEFAULT_SETTINGS, ...res.settings };
+    }
   }
 
   // Quote-aware & bracket-aware query tokenizer
@@ -194,23 +173,41 @@
 
   function formatTagForSite(rawTag) {
     const tag = String(rawTag || "").trim();
-    if (!tag || tag.endsWith(":")) return tag;
+    if (!tag || S.isBrokenNamespaceChip(tag)) return tag;
     const isNeg = tag.startsWith("-");
     const clean = isNeg ? tag.slice(1) : tag;
     const cat = getSiteCategory();
 
     let res = clean;
     if (cat === "nhentai") {
-      const stripped = clean.replace(/^(female|male|other|language):/i, "").replace(/\$$/, "").replace(/^"|"$/g, "");
-      res = stripped.includes(" ") ? `"${stripped}"` : stripped;
+      // Preserve explicit namespaces like parody:/artist:/character:/group: with proper quoting
+      const nsMatch = clean.match(/^(parody|artist|character|group):(.+)$/i);
+      if (nsMatch) {
+        const ns = nsMatch[1].toLowerCase();
+        const body = nsMatch[2].replace(/\$$/, "").replace(/^"|"$/g, "").trim();
+        res = body.includes(" ") ? `${ns}:"${body}"` : `${ns}:${body}`;
+      } else {
+        const stripped = clean.replace(/^(female|male|other|language):/i, "").replace(/\$$/, "").replace(/^"|"$/g, "").trim();
+        res = stripped.includes(" ") ? `"${stripped}"` : stripped;
+      }
     } else if (cat === "exhentai") {
       if (clean.includes('"') || clean.endsWith("$") || clean.startsWith("rating:") || clean.startsWith("pages:")) {
         res = clean;
-      } else if (clean.includes(":")) {
-        const [ns, rest] = clean.split(":");
-        res = rest.includes(" ") ? `${ns}:"${rest}$"` : `${ns}:${rest}$`;
       } else {
-        res = clean.includes(" ") ? `"${clean}$"` : clean;
+        const colonIdx = clean.indexOf(":");
+        if (colonIdx > 0) {
+          const ns = clean.slice(0, colonIdx);
+          const rest = clean.slice(colonIdx + 1);
+          res = rest.includes(" ") ? `${ns}:"${rest}$"` : `${ns}:${rest}$`;
+        } else {
+          res = clean.includes(" ") ? `"${clean}$"` : clean;
+        }
+      }
+    } else if (cat === "booru") {
+      if (clean.includes(" ") && !clean.startsWith("[") && !clean.startsWith("(") && !clean.startsWith('"')) {
+        res = clean.replace(/\s+/g, "_");
+      } else {
+        res = clean;
       }
     } else {
       if (clean.includes(" ") && !clean.startsWith("[") && !clean.startsWith("(") && !clean.startsWith('"')) {
@@ -221,35 +218,41 @@
   }
 
   async function ensureBuiltinTagDb() {
-    if (state.builtinTagDb) return state.builtinTagDb;
-    try {
-      const url = chrome.runtime.getURL("data/tags_db.json");
-      const resp = await fetch(url);
-      state.builtinTagDb = await resp.json();
-    } catch (e) {
-      state.builtinTagDb = { nyaa: [], booru: [], hentai: [] };
+    if (!state.builtinTagDb) {
+      try {
+        const url = chrome.runtime.getURL("data/tags_db.json");
+        const resp = await fetch(url);
+        state.builtinTagDb = await resp.json();
+      } catch (e) {
+        state.builtinTagDb = { nyaa: [], booru: [], hentai: [] };
+      }
+      invalidateTagCaches();
     }
     if (!state.customDbLoaded) {
       state.customDbLoaded = true;
-      const { customTagDatabase } = await chrome.storage.local.get(["customTagDatabase"]);
-      if (Array.isArray(customTagDatabase)) state.customTagDatabase = customTagDatabase;
+      const data = await safeStorageGet(["customTagDatabase"]);
+      if (data && Array.isArray(data.customTagDatabase)) {
+        state.customTagDatabase = data.customTagDatabase;
+        invalidateTagCaches();
+      }
     }
     return state.builtinTagDb;
   }
 
   function getActiveTagPool() {
+    if (cachedTagPool) return cachedTagPool;
     const db = state.builtinTagDb || { nyaa: [], booru: [], hentai: [] };
     const cat = getSiteCategory();
     let pool = [];
     if (cat === "nyaa") {
       pool = [...(db.nyaa || [])];
     } else if (cat === "exhentai") {
-      pool = [...(db.hentai || []), ...(db.booru || [])];
+      pool = [...(db.hentai || [])];
     } else if (cat === "nhentai") {
-      const rawHentai = [...(db.hentai || []), ...(db.booru || [])];
+      const rawHentai = [...(db.hentai || [])];
       const seenNh = new Set();
       for (const item of rawHentai) {
-        if (!item.t || item.t.endsWith(":")) continue;
+        if (!item.t || S.isBrokenNamespaceChip(item.t)) continue;
         const cleanT = item.t.replace(/^(female|male|other|language):/i, "");
         if (seenNh.has(cleanT.toLowerCase())) continue;
         seenNh.add(cleanT.toLowerCase());
@@ -262,7 +265,7 @@
         });
       }
     } else if (cat === "booru") {
-      pool = [...(db.booru || []), ...(db.hentai || [])];
+      pool = [...(db.booru || [])];
     } else {
       pool = [...(db.nyaa || []), ...(db.hentai || []), ...(db.booru || [])];
     }
@@ -270,22 +273,46 @@
     if (Array.isArray(state.customTagDatabase) && state.customTagDatabase.length > 0) {
       pool = [...state.customTagDatabase, ...pool];
     }
+    cachedTagPool = pool;
     return pool;
   }
 
+  function getTagDescription(tagText) {
+    if (!cachedTagDescMap) {
+      cachedTagDescMap = new Map();
+      const pool = getActiveTagPool();
+      for (let i = 0; i < pool.length; i++) {
+        const item = pool[i];
+        if (!item || !item.d || !item.t) continue;
+        const itemNorm = normalizeBaseToken(formatTagForSite(item.t)).replace(/\$$/, "").replace(/"/g, "");
+        const rawNorm = normalizeBaseToken(item.t).replace(/^(female|male|other|language):/i, "");
+        if (itemNorm && !cachedTagDescMap.has(itemNorm)) cachedTagDescMap.set(itemNorm, item.d);
+        if (rawNorm && !cachedTagDescMap.has(rawNorm)) cachedTagDescMap.set(rawNorm, item.d);
+      }
+    }
+    const norm = normalizeBaseToken(tagText).replace(/\$$/, "").replace(/"/g, "");
+    return cachedTagDescMap.get(norm) || "";
+  }
+
   function getKnownSingleTagsSet() {
-    const set = new Set([
-      "1080p", "720p", "2160p", "4k", "hevc", "x265", "x264", "av1", "10bit",
-      "batch", "complete", "bd", "bdrip", "web-dl", "webrip", "flac", "ost",
-      "uncensored", "censored", "russian", "english", "translated", "japanese",
-      "chinese", "-chinese", "-yaoi", "-futanari", "-animated", "1girl", "solo",
-      "highres", "absurdres", "long_hair", "short_hair", "breasts", "blush",
-      "smile", "thighhighs", "stockings", "nakadashi", "defloration", "milf",
-      "ahegao", "anal", "blowjob", "paizuri", "femdom", "netorare", "yuri", "yaoi"
-    ]);
+    const cat = getSiteCategory();
+    const set = new Set();
+    if (cat === "nyaa" || cat === "all") {
+      ["1080p", "720p", "2160p", "4k", "hevc", "x265", "x264", "av1", "10bit", "batch", "complete", "bd", "bdrip", "web-dl", "webrip", "flac", "ost", "uncensored", "censored", "-chinese"].forEach(t => set.add(t));
+    }
+    if (cat === "nhentai" || cat === "exhentai" || cat === "all") {
+      ["uncensored", "censored", "russian", "english", "translated", "japanese", "chinese", "-yaoi", "-futanari", "stockings", "nakadashi", "defloration", "milf", "ahegao", "anal", "blowjob", "paizuri", "femdom", "netorare", "yuri", "yaoi"].forEach(t => set.add(t));
+    }
+    if (cat === "booru" || cat === "all") {
+      ["1girl", "solo", "highres", "absurdres", "long_hair", "short_hair", "breasts", "blush", "smile", "thighhighs", "-animated"].forEach(t => set.add(t));
+    }
     for (const c of state.chips) set.add(c.toLowerCase());
     if (state.builtinTagDb) {
-      for (const arr of Object.values(state.builtinTagDb)) {
+      const sections = cat === "nyaa" ? [state.builtinTagDb.nyaa]
+        : cat === "booru" ? [state.builtinTagDb.booru]
+        : (cat === "nhentai" || cat === "exhentai") ? [state.builtinTagDb.hentai]
+        : Object.values(state.builtinTagDb);
+      for (const arr of sections) {
         for (const item of arr || []) {
           if (item.t) set.add(item.t.toLowerCase());
         }
@@ -294,13 +321,11 @@
     return set;
   }
 
-  // Smart extraction of meaningful tags/phrases from any user search query on this site
   function extractMeaningfulTagsFromQuery(queryText) {
     const rawTokens = tokenizeSearchQuery(queryText);
     if (!rawTokens.length) return [];
     const cat = getSiteCategory();
 
-    // On booru sites, every space-separated token is a distinct tag
     if (cat === "booru") {
       return rawTokens.filter(t => t.toUpperCase() !== "OR" && t.length >= 2);
     }
@@ -342,39 +367,17 @@
     return extracted;
   }
 
-  function learnTagsFromQuery(queryText, weight = 1) {
-    const tags = extractMeaningfulTagsFromQuery(queryText);
-    if (!tags.length) return false;
-    const ignoredSet = new Set((state.ignoredTags || []).map(t => t.toLowerCase()));
-    let changed = false;
-
-    for (const tag of tags) {
-      const clean = tag.trim();
-      if (!clean || clean.length < 2) continue;
-      if (ignoredSet.has(clean.toLowerCase())) continue;
-
-      // Find existing case-insensitive key in tagStats
-      let existingKey = Object.keys(state.tagStats).find(k => k.toLowerCase() === clean.toLowerCase());
-      const keyToUse = existingKey || clean;
-      state.tagStats[keyToUse] = (state.tagStats[keyToUse] || 0) + weight;
-      changed = true;
-    }
-    return changed;
-  }
-
-  // Returns sorted list of [{ tag, count }] that user frequently uses on THIS site
   function getFrequentUserTagsForSite(limit = 12) {
     const ignoredSet = new Set((state.ignoredTags || []).map(t => t.toLowerCase()));
     const chipNormSet = new Set(state.chips.map(c => normalizeBaseToken(formatTagForSite(c))));
     const chipRawSet = new Set(state.chips.map(c => c.toLowerCase()));
+    const chipsBlockEnabled = state.blockLayout.some(b => b.id === "chips" && b.enabled);
 
     const entries = Object.entries(state.tagStats || {})
       .filter(([tag, count]) => {
         if (!tag || count <= 0) return false;
         const lower = tag.toLowerCase();
         if (ignoredSet.has(lower)) return false;
-        // Do not duplicate tags that are already pinned in the top chips bar (if chips block is enabled)
-        const chipsBlockEnabled = state.blockLayout.some(b => b.id === "chips" && b.enabled);
         if (chipsBlockEnabled && (chipRawSet.has(lower) || chipNormSet.has(normalizeBaseToken(tag)))) {
           return false;
         }
@@ -385,149 +388,166 @@
     return entries.slice(0, limit).map(([tag, count]) => ({ tag, count }));
   }
 
-  function getTagDescription(tagText) {
-    const pool = getActiveTagPool();
-    const norm = normalizeBaseToken(tagText).replace(/\$$/, "").replace(/"/g, "");
-    for (const item of pool) {
-      if (!item.d) continue;
-      const itemNorm = normalizeBaseToken(formatTagForSite(item.t)).replace(/\$$/, "").replace(/"/g, "");
-      const rawNorm = normalizeBaseToken(item.t).replace(/^(female|male|other|language):/i, "");
-      if (itemNorm === norm || rawNorm === norm) return item.d;
-    }
-    return "";
+  async function loadEnabledStatusOnly() {
+    const data = await safeStorageGet(["enabledDomains", "disabledDomains"]);
+    if (!data) return false;
+    state.enabledDomains = Array.isArray(data.enabledDomains) ? data.enabledDomains : S.clone(S.DEFAULT_ENABLED_DOMAINS);
+    state.disabledDomains = Array.isArray(data.disabledDomains) ? data.disabledDomains : [];
+    return isSiteEnabled();
   }
 
   async function loadState(includeCustomDb = false) {
-    const keysToFetch = ["enabledDomains", "siteProfiles", "customSelectors", "settings", "blockLayout"];
+    // STRICT ISOLATION: Check enabled status FIRST before reading/creating any site profile!
+    const enabled = await loadEnabledStatusOnly();
+    if (!enabled) {
+      return false;
+    }
+
+    const key = getProfileKey();
+    const profileStorageKey = S.getProfileStorageKey(key);
+    const keysToFetch = [profileStorageKey, "siteProfiles", "customSelectors", "settings", "blockLayout"];
     if (includeCustomDb) keysToFetch.push("customTagDatabase");
 
-    const data = await chrome.storage.local.get(keysToFetch);
-    if (data.enabledDomains) state.enabledDomains = data.enabledDomains;
-    if (data.customSelectors) state.customSelectors = data.customSelectors;
-    if (data.settings) state.settings = { pageTagHover: true, maxFrequentTags: 12, ...data.settings };
-    state.blockLayout = normalizeBlockLayout(data.blockLayout);
+    const data = await safeStorageGet(keysToFetch);
+    if (!data) return false;
 
-    if (includeCustomDb && Array.isArray(data.customTagDatabase)) {
-      state.customTagDatabase = data.customTagDatabase;
+    if (data.customSelectors && typeof data.customSelectors === "object") {
+      state.customSelectors = data.customSelectors;
+    }
+    state.settings = {
+      ...S.DEFAULT_SETTINGS,
+      ...(data.settings && typeof data.settings === "object" ? data.settings : {})
+    };
+    state.blockLayout = S.normalizeBlockLayout(data.blockLayout);
+
+    if (includeCustomDb) {
+      state.customTagDatabase = Array.isArray(data.customTagDatabase) ? data.customTagDatabase : [];
       state.customDbLoaded = true;
+      invalidateTagCaches();
     }
 
-    const profiles = data.siteProfiles || {};
-    state.siteProfiles = profiles;
-    const key = getProfileKey();
-    const defProf = getDefaultProfileForCurrentSite();
-    const currentProfile = profiles[key] || { chips: [], favorites: [], history: [], tagStats: {}, ignoredTags: [] };
-
-    let needsSave = false;
-    let chips = Array.isArray(currentProfile.chips) ? currentProfile.chips : [];
-    const hasBrokenExChips = key === "exhentai.org" && chips.some(c => c.endsWith(":"));
-    if (chips.length === 0 || hasBrokenExChips) {
-      chips = [...defProf.chips];
-      needsSave = true;
+    if (data[profileStorageKey] && typeof data[profileStorageKey] === "object") {
+      applyProfileToState(S.sanitizeProfile(key, data[profileStorageKey]));
+    } else if (data.siteProfiles && data.siteProfiles[key]) {
+      applyProfileToState(S.sanitizeProfile(key, data.siteProfiles[key]));
+    } else {
+      // Ensure profile ONLY for enabled site via background queue
+      await sendProfileOp("ENSURE_PROFILE");
     }
 
-    let favorites = Array.isArray(currentProfile.favorites) ? currentProfile.favorites : [];
-    if (favorites.length === 0 && defProf.favorites && defProf.favorites.length > 0 && (!profiles[key] || !profiles[key].history?.length)) {
-      favorites = [...defProf.favorites];
-      needsSave = true;
-    }
-
-    state.chips = chips;
-    state.favorites = favorites;
-    state.history = Array.isArray(currentProfile.history) ? currentProfile.history : [];
-    state.tagStats = currentProfile.tagStats && typeof currentProfile.tagStats === "object" ? { ...currentProfile.tagStats } : {};
-    state.ignoredTags = Array.isArray(currentProfile.ignoredTags) ? [...currentProfile.ignoredTags] : [];
-
-    // Seed tagStats from existing history and favorites if empty
+    // Seed tagStats once if empty and user has history/favorites
     if (Object.keys(state.tagStats).length === 0 && (state.history.length > 0 || state.favorites.length > 0)) {
+      const entries = [];
       for (const fav of state.favorites) {
-        learnTagsFromQuery(fav.text, 2);
+        entries.push({ tags: extractMeaningfulTagsFromQuery(fav.text), weight: 2 });
       }
       for (const h of state.history) {
-        learnTagsFromQuery(h.text, Math.max(1, h.count || 1));
+        entries.push({ tags: extractMeaningfulTagsFromQuery(h.text), weight: Math.max(1, h.count || 1) });
       }
-      needsSave = true;
+      if (entries.length) {
+        await sendProfileOp("SEED_TAG_STATS_ONCE", { entries });
+      }
     }
 
-    // Sync native nhentai.net localStorage ("nh-saved-searches" & "nh-recent-searches") if on nhentai.net
-    if (key === "nhentai.net") {
+    // One-time sync of native nhentai.net localStorage (never resurrects deleted items!)
+    if (key === "nhentai.net" && !state.nhLocalStorageSynced) {
       try {
+        const saved = [];
         const rawSaved = localStorage.getItem("nh-saved-searches");
         if (rawSaved) {
           const parsedSaved = JSON.parse(rawSaved);
           if (Array.isArray(parsedSaved)) {
-            const existingFavs = new Set(state.favorites.map(f => f.text.toLowerCase()));
             for (const item of parsedSaved) {
-              const q = (item && item.query ? String(item.query) : "").trim();
-              if (q && !existingFavs.has(q.toLowerCase())) {
-                state.favorites.push({ id: "fav_nh_" + (item.savedAt || Date.now()) + "_" + Math.random().toString(36).slice(2, 6), text: q, category: "", filter: "", addedAt: item.savedAt || Date.now() });
-                existingFavs.add(q.toLowerCase());
-                learnTagsFromQuery(q, 2);
-                needsSave = true;
-              }
+              const q = S.normalizeQueryText(item && item.query);
+              if (q) saved.push({ query: q, savedAt: item.savedAt, learnedTags: extractMeaningfulTagsFromQuery(q) });
             }
           }
         }
+        const recent = [];
         const rawRecent = localStorage.getItem("nh-recent-searches");
         if (rawRecent) {
           const parsedRecent = JSON.parse(rawRecent);
           if (Array.isArray(parsedRecent)) {
-            const existingHist = new Set(state.history.map(h => h.text.toLowerCase()));
             for (const item of parsedRecent) {
-              const q = (item && item.query ? String(item.query) : "").trim();
-              if (q && !existingHist.has(q.toLowerCase())) {
-                state.history.push({ id: "hist_nh_" + (item.visitedAt || Date.now()) + "_" + Math.random().toString(36).slice(2, 6), text: q, count: 1, lastUsed: item.visitedAt || Date.now() });
-                existingHist.add(q.toLowerCase());
-                learnTagsFromQuery(q, 1);
-                needsSave = true;
-              }
+              const q = S.normalizeQueryText(item && item.query);
+              if (q) recent.push({ query: q, visitedAt: item.visitedAt, learnedTags: extractMeaningfulTagsFromQuery(q) });
             }
           }
+        }
+        if (saved.length > 0 || recent.length > 0) {
+          await sendProfileOp("SYNC_NHENTAI_ONCE", { saved, recent });
         }
       } catch (e) {}
     }
 
-    if (needsSave) {
-      await saveCurrentProfile();
-    }
-  }
-
-  async function saveCurrentProfile() {
-    const key = getProfileKey();
-    const { siteProfiles = {} } = await chrome.storage.local.get(["siteProfiles"]);
-    siteProfiles[key] = {
-      chips: state.chips,
-      favorites: state.favorites,
-      history: state.history,
-      tagStats: state.tagStats,
-      ignoredTags: state.ignoredTags
-    };
-    state.siteProfiles = siteProfiles;
-    await chrome.storage.local.set({ siteProfiles });
+    return true;
   }
 
   async function saveBlockLayout() {
-    await chrome.storage.local.set({ blockLayout: state.blockLayout, settings: state.settings });
+    await safeStorageSet({ blockLayout: state.blockLayout });
   }
 
-  // Also capture search query from URL on results page load so native form submits are 100% remembered!
+  function isDuplicateRecordWindow(cleanQuery, fromUrl = false) {
+    const normKey = S.normalizeQueryKey(cleanQuery);
+    if (!normKey) return true;
+    try {
+      if (fromUrl) {
+        const prevUrl = sessionStorage.getItem(SESSION_URL_KEY);
+        if (prevUrl === location.href) return true;
+      }
+      const raw = sessionStorage.getItem(SESSION_REC_KEY);
+      if (raw) {
+        const prev = JSON.parse(raw);
+        if (prev && prev.key === normKey && Date.now() - prev.ts < 5000) {
+          if (fromUrl) sessionStorage.setItem(SESSION_URL_KEY, location.href);
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function markRecordedQuery(cleanQuery, fromUrl = false) {
+    const normKey = S.normalizeQueryKey(cleanQuery);
+    lastAutoRecordedUrlQuery = cleanQuery;
+    try {
+      sessionStorage.setItem(SESSION_REC_KEY, JSON.stringify({ key: normKey, ts: Date.now() }));
+      if (fromUrl) sessionStorage.setItem(SESSION_URL_KEY, location.href);
+    } catch (e) {}
+  }
+
   async function captureSearchQueryFromPageUrl() {
     try {
       const params = new URLSearchParams(location.search);
       const qVal = params.get("q") || params.get("f_search") || params.get("tags") || params.get("search") || params.get("query") || "";
-      const clean = qVal.trim().replace(/\s+/g, " ");
+      const clean = S.normalizeQueryText(qVal);
       if (clean.length >= 2 && clean !== lastAutoRecordedUrlQuery) {
-        lastAutoRecordedUrlQuery = clean;
-        await recordQueryToHistory(clean);
+        if (isDuplicateRecordWindow(clean, true)) {
+          lastAutoRecordedUrlQuery = clean;
+          return;
+        }
+        await recordQueryToHistory(clean, { fromUrl: true });
       }
     } catch (e) {}
+  }
+
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
   }
 
   function findSearchInput() {
     const host = getCleanHostname();
     if (state.customSelectors && state.customSelectors[host]) {
-      const custom = document.querySelector(state.customSelectors[host]);
-      if (custom) return custom;
+      try {
+        const custom = document.querySelector(state.customSelectors[host]);
+        if (custom && isElementVisible(custom)) return custom;
+      } catch (e) {
+        // Invalid saved selector must never crash extension initialization
+      }
     }
     const selectors = [
       'input.search-bar[name="q"]',
@@ -542,15 +562,52 @@
       'input[placeholder*="Поиск" i]'
     ];
     for (const sel of selectors) {
-      const el = document.querySelector(sel);
-      if (el && el.offsetParent !== null) return el;
+      let candidates;
+      try {
+        candidates = document.querySelectorAll(sel);
+      } catch (e) {
+        continue;
+      }
+      for (const el of candidates) {
+        if (isElementVisible(el)) return el;
+      }
     }
     return null;
   }
 
+  function syncNativeAutocompleteAttr() {
+    if (!activeInput) return;
+    if (!activeInput.dataset.origAutocompleteSaved) {
+      activeInput.dataset.origAutocompleteSaved = "1";
+      activeInput.dataset.origAutocomplete = activeInput.hasAttribute("autocomplete")
+        ? activeInput.getAttribute("autocomplete")
+        : "__NONE__";
+    }
+    // Only suppress native browser autocomplete while our panel is actively open right under the field
+    const shouldSuppressNative = isDropdownOpen && !isPanelSuppressed && state.settings.panelMode !== "side";
+    if (shouldSuppressNative) {
+      activeInput.setAttribute("autocomplete", "off");
+    } else {
+      restoreNativeAutocompleteAttr();
+    }
+  }
+
+  function restoreNativeAutocompleteAttr() {
+    if (!activeInput || !activeInput.dataset.origAutocompleteSaved) return;
+    const orig = activeInput.dataset.origAutocomplete;
+    if (orig === "__NONE__") {
+      activeInput.removeAttribute("autocomplete");
+    } else {
+      activeInput.setAttribute("autocomplete", orig);
+    }
+  }
+
   function setInputValue(input, val, focus = true) {
     if (!input) return;
-    const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+    const proto = input instanceof HTMLTextAreaElement
+      ? window.HTMLTextAreaElement.prototype
+      : window.HTMLInputElement.prototype;
+    const nativeSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
     if (nativeSetter) {
       nativeSetter.call(input, val);
     } else {
@@ -564,7 +621,7 @@
       try { input.setSelectionRange(len, len); } catch (e) {}
     }
     updateInbarButtons();
-    renderDropdownContent();
+    if (isDropdownOpen) renderDropdownContent();
   }
 
   function getCurrentTokenInfo(val) {
@@ -575,16 +632,17 @@
     return { prefix, token };
   }
 
-  function replaceLastTokenWith(rawTagText) {
+  function replaceLastTokenWith(rawTagText, forceExclude = false) {
     if (!activeInput) return;
     const val = activeInput.value || "";
-    const { prefix } = getCurrentTokenInfo(val);
-    const formatted = formatTagForSite(rawTagText);
-    const nextVal = (prefix + formatted).trimEnd() + " ";
-    learnTagsFromQuery(formatted, 1);
-    saveCurrentProfile();
+    const { prefix, token } = getCurrentTokenInfo(val);
+    const shouldNegate = forceExclude || token.startsWith("-");
+    const formattedBase = formatTagForSite(rawTagText).replace(/^-/, "");
+    const finalTok = shouldNegate ? `-${formattedBase}` : formattedBase;
+    const nextVal = (prefix + finalTok).trimEnd() + " ";
+    sendProfileOp("LEARN_TAGS", { tags: extractMeaningfulTagsFromQuery(finalTok), weight: 1 });
     setInputValue(activeInput, nextVal, true);
-    openDropdown();
+    if (!isPanelSuppressed) openDropdown();
   }
 
   function removeTokenAtIndex(idx) {
@@ -593,7 +651,7 @@
     if (idx < 0 || idx >= tokens.length) return;
     tokens.splice(idx, 1);
     setInputValue(activeInput, tokens.length ? tokens.join(" ") + " " : "", true);
-    openDropdown();
+    if (!isPanelSuppressed) openDropdown();
   }
 
   function toggleNegateTokenAtIndex(idx) {
@@ -603,21 +661,36 @@
     const t = tokens[idx];
     tokens[idx] = t.startsWith("-") ? t.slice(1) : `-${t}`;
     setInputValue(activeInput, tokens.join(" ") + " ", true);
-    openDropdown();
+    if (!isPanelSuppressed) openDropdown();
+  }
+
+  function toggleQuoteTokenAtIndex(idx) {
+    if (!activeInput) return;
+    const tokens = tokenizeSearchQuery(activeInput.value);
+    if (idx < 0 || idx >= tokens.length) return;
+    const t = tokens[idx];
+    const isNeg = t.startsWith("-");
+    const body = isNeg ? t.slice(1) : t;
+    const colonIdx = body.indexOf(":");
+    let nextBody;
+    if (colonIdx > 0 && !body.startsWith('"')) {
+      const ns = body.slice(0, colonIdx);
+      const val = body.slice(colonIdx + 1);
+      const unwrapped = val.startsWith('"') && val.endsWith('"') ? val.slice(1, -1) : `"${val}"`;
+      nextBody = `${ns}:${unwrapped}`;
+    } else {
+      nextBody = body.startsWith('"') && body.endsWith('"') ? body.slice(1, -1) : `"${body}"`;
+    }
+    tokens[idx] = isNeg ? `-${nextBody}` : nextBody;
+    setInputValue(activeInput, tokens.join(" ") + " ", true);
+    if (!isPanelSuppressed) openDropdown();
   }
 
   function wrapLastTokenWithQuotes() {
     if (!activeInput) return;
     const tokens = tokenizeSearchQuery(activeInput.value);
     if (!tokens.length) return;
-    const idx = tokens.length - 1;
-    const t = tokens[idx];
-    const isNeg = t.startsWith("-");
-    const body = isNeg ? t.slice(1) : t;
-    const nextBody = body.startsWith('"') && body.endsWith('"') ? body.slice(1, -1) : `"${body}"`;
-    tokens[idx] = isNeg ? `-${nextBody}` : nextBody;
-    setInputValue(activeInput, tokens.join(" ") + " ", true);
-    openDropdown();
+    toggleQuoteTokenAtIndex(tokens.length - 1);
   }
 
   function negateLastToken() {
@@ -658,52 +731,82 @@
     }
   }
 
-  async function recordQueryToHistory(queryText) {
-    const clean = (queryText || "").trim().replace(/\s+/g, " ");
+  async function recordQueryToHistory(queryText, { fromUrl = false } = {}) {
+    const clean = S.normalizeQueryText(queryText);
     if (clean.length < 2) return;
-    lastAutoRecordedUrlQuery = clean;
+    if (isDuplicateRecordWindow(clean, fromUrl)) return;
+    markRecordedQuery(clean, fromUrl);
+    await sendProfileOp("RECORD_HISTORY", {
+      text: clean,
+      learnedTags: extractMeaningfulTagsFromQuery(clean)
+    });
+  }
 
-    const history = [...state.history];
-    const idx = history.findIndex(h => h.text.toLowerCase() === clean.toLowerCase());
-    if (idx >= 0) {
-      history[idx].count = (history[idx].count || 1) + 1;
-      history[idx].lastUsed = Date.now();
-      history[idx].text = clean;
-    } else {
-      history.unshift({ id: "hist_" + Date.now(), text: clean, count: 1, lastUsed: Date.now() });
+  function buildNewTabUrl(form, queryText, itemMeta) {
+    const action = form.getAttribute("action") || form.action || location.href;
+    const url = new URL(action, location.href);
+    const fd = new FormData(form);
+
+    // Clear stale pagination params when starting a fresh search unless form itself explicitly carries a hidden field
+    const hiddenNames = new Set(
+      Array.from(form.querySelectorAll('input[type="hidden"][name]')).map(el => el.name)
+    );
+    for (const key of Array.from(url.searchParams.keys())) {
+      if ((key === "p" || key === "page") && !hiddenNames.has(key)) {
+        url.searchParams.delete(key);
+      }
     }
-    history.sort((a, b) => (b.count || 1) - (a.count || 1) || (b.lastUsed || 0) - (a.lastUsed || 0));
-    state.history = history.slice(0, 50);
 
-    // Also learn individual tags/phrases from this search query for this site!
-    learnTagsFromQuery(clean, 1);
-    await saveCurrentProfile();
+    for (const [k, v] of fd.entries()) {
+      if (typeof v === "string") {
+        url.searchParams.set(k, v);
+      }
+    }
+    if (activeInput && activeInput.name) {
+      url.searchParams.set(activeInput.name, queryText.trim());
+    }
+    if (isNyaaSite()) {
+      const currentSel = getNyaaSelects();
+      const cat = itemMeta && itemMeta.category !== undefined && itemMeta.category !== "" ? itemMeta.category : currentSel.category;
+      const filt = itemMeta && itemMeta.filter !== undefined && itemMeta.filter !== "" ? itemMeta.filter : currentSel.filter;
+      if (cat) url.searchParams.set("c", cat);
+      if (filt) url.searchParams.set("f", filt);
+    }
+    return url.toString();
   }
 
   async function submitSearch(queryText, itemMeta = null, newTab = false) {
     if (!activeInput) return;
-    setInputValue(activeInput, queryText, false);
-    if (itemMeta) applyNyaaSelects(itemMeta);
-    await recordQueryToHistory(queryText);
-    closeDropdown();
-
     const form = activeInput.closest("form");
-    if (newTab && form && form.action && activeInput.name) {
+
+    if (newTab && form && activeInput.name) {
       try {
-        const url = new URL(form.action, location.href);
-        url.searchParams.set(activeInput.name, queryText.trim());
-        if (isNyaaSite()) {
-          const sel = getNyaaSelects();
-          if (sel.category) url.searchParams.set("c", sel.category);
-          if (sel.filter) url.searchParams.set("f", sel.filter);
-        }
-        window.open(url.toString(), "_blank");
+        const targetUrl = buildNewTabUrl(form, queryText, itemMeta);
+        // Record history without mutating the current tab's draft input or selects
+        recordQueryToHistory(queryText).catch(() => {});
+        closeDropdown();
+        window.open(targetUrl, "_blank");
         return;
       } catch (e) {}
     }
 
+    setInputValue(activeInput, queryText, false);
+    if (itemMeta) applyNyaaSelects(itemMeta);
+    try {
+      await recordQueryToHistory(queryText);
+    } catch (e) {
+      // Never block form submission if extension storage/context fails
+    }
+    closeDropdown();
+
     if (form) {
-      const submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+      if (typeof form.requestSubmit === "function") {
+        try {
+          form.requestSubmit();
+          return;
+        } catch (e) {}
+      }
+      const submitBtn = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
       if (submitBtn) {
         submitBtn.click();
         return;
@@ -714,34 +817,36 @@
     }
   }
 
-  async function toggleFavorite(queryText) {
-    const clean = (queryText || "").trim().replace(/\s+/g, " ");
+  async function addFavorite(queryText) {
+    const clean = S.normalizeQueryText(queryText);
     if (!clean) return;
-    const favorites = [...state.favorites];
-    const idx = favorites.findIndex(f => f.text.toLowerCase() === clean.toLowerCase());
-    if (idx >= 0) {
-      favorites.splice(idx, 1);
-    } else {
-      const selects = getNyaaSelects();
-      favorites.unshift({
-        id: "fav_" + Date.now(),
-        text: clean,
-        category: selects.category,
-        filter: selects.filter,
-        addedAt: Date.now()
-      });
-      learnTagsFromQuery(clean, 2);
-    }
-    state.favorites = favorites;
-    await saveCurrentProfile();
+    const selects = getNyaaSelects();
+    const res = await sendProfileOp("ADD_FAVORITE", {
+      text: clean,
+      category: selects.category,
+      filter: selects.filter,
+      learnedTags: extractMeaningfulTagsFromQuery(clean)
+    });
     updateInbarButtons();
-    renderDropdownContent();
+    if (isDropdownOpen) renderDropdownContent();
+    if (res && res.ok) {
+      showToast(res.added ? "Добавлено в избранное ★" : "Уже в избранном ★");
+    }
+  }
+
+  async function removeFavoriteByText(queryText) {
+    const clean = S.normalizeQueryText(queryText);
+    if (!clean) return;
+    await sendProfileOp("REMOVE_FAVORITE", { text: clean });
+    updateInbarButtons();
+    if (isDropdownOpen) renderDropdownContent();
+    showToast("Удалено из избранного");
   }
 
   function isFavorited(queryText) {
-    const clean = (queryText || "").trim().toLowerCase();
-    if (!clean) return false;
-    return state.favorites.some(f => f.text.trim().toLowerCase() === clean);
+    const normKey = S.normalizeQueryKey(queryText);
+    if (!normKey) return false;
+    return state.favorites.some(f => S.normalizeQueryKey(f.text) === normKey);
   }
 
   function deleteLastWord() {
@@ -753,13 +858,23 @@
     }
     tokens.pop();
     setInputValue(activeInput, tokens.length ? tokens.join(" ") + " " : "", true);
-    openDropdown();
+    if (!isPanelSuppressed) openDropdown();
   }
 
   function getChipStateInInput(chip, inputVal) {
     const tokens = tokenizeSearchQuery(inputVal);
     if (!tokens.length) return "off";
-    const normChip = normalizeBaseToken(formatTagForSite(chip));
+    const formatted = formatTagForSite(chip);
+    const chipTokens = tokenizeSearchQuery(formatted);
+
+    // Multi-token chip (e.g. "[SubsPlease] 1080p")
+    if (chipTokens.length > 1) {
+      const inputNorms = new Set(tokens.map(t => t.toLowerCase()));
+      const allPresent = chipTokens.every(ct => inputNorms.has(ct.toLowerCase()));
+      return allPresent ? "included" : "off";
+    }
+
+    const normChip = normalizeBaseToken(formatted);
     const normRaw = normalizeBaseToken(chip);
 
     for (const tok of tokens) {
@@ -774,8 +889,32 @@
 
   function toggleChipInInput(chip, mode = "include") {
     if (!activeInput) return;
+    const rawStr = String(chip || "").trim();
+    const isNegativeChip = rawStr.startsWith("-");
+    const effectiveMode = isNegativeChip
+      ? (mode === "include" ? "exclude" : "include")
+      : mode;
+
     const tokens = tokenizeSearchQuery(activeInput.value);
-    const formattedBase = formatTagForSite(chip).replace(/^-/, "");
+    const formatted = formatTagForSite(chip);
+    const chipTokens = tokenizeSearchQuery(formatted);
+
+    // Handle multi-token chips (e.g. "[SubsPlease] 1080p")
+    if (chipTokens.length > 1) {
+      const curState = getChipStateInInput(chip, activeInput.value);
+      const chipTokenLowers = new Set(chipTokens.map(t => t.toLowerCase()));
+      const filtered = tokens.filter(tok => !chipTokenLowers.has(tok.toLowerCase()));
+      if (curState !== "included") {
+        for (const ct of chipTokens) {
+          filtered.push(effectiveMode === "exclude" ? (ct.startsWith("-") ? ct : `-${ct}`) : ct);
+        }
+      }
+      setInputValue(activeInput, filtered.length ? filtered.join(" ") + " " : "", true);
+      if (!isPanelSuppressed) openDropdown();
+      return;
+    }
+
+    const formattedBase = formatted.replace(/^-/, "");
     const normChip = normalizeBaseToken(formattedBase);
     const normRaw = normalizeBaseToken(chip);
     const curState = getChipStateInInput(chip, activeInput.value);
@@ -785,13 +924,25 @@
       return n !== normChip && n !== normRaw;
     });
 
-    const targetToken = mode === "exclude" ? `-${formattedBase}` : formattedBase;
-    if (!((mode === "include" && curState === "included") || (mode === "exclude" && curState === "excluded"))) {
+    const targetToken = effectiveMode === "exclude" ? `-${formattedBase}` : formattedBase;
+    if (!((effectiveMode === "include" && curState === "included") || (effectiveMode === "exclude" && curState === "excluded"))) {
       filtered.push(targetToken);
     }
 
     setInputValue(activeInput, filtered.length ? filtered.join(" ") + " " : "", true);
-    openDropdown();
+    if (!isPanelSuppressed) openDropdown();
+  }
+
+  function addChipToInputIdempotent(chip) {
+    if (!activeInput) return false;
+    const formatted = formatTagForSite(chip);
+    const curState = getChipStateInInput(formatted, activeInput.value);
+    const isNeg = formatted.startsWith("-");
+    if ((isNeg && curState === "excluded") || (!isNeg && curState === "included")) {
+      return false;
+    }
+    toggleChipInInput(chip, "include");
+    return true;
   }
 
   function appendTokenToInput(tokenStr) {
@@ -806,25 +957,29 @@
       }
     }
     setInputValue(activeInput, currentTokens.length ? currentTokens.join(" ") + " " : "", true);
-    openDropdown();
+    if (!isPanelSuppressed) openDropdown();
   }
 
   function queryTagDatabase(query, limit = 30, groupFilter = "") {
     const q = (query || "").trim().toLowerCase();
     const pool = getActiveTagPool();
     const chipNorms = new Set(state.chips.map(c => normalizeBaseToken(formatTagForSite(c))));
+    const strictGroup = Boolean(groupFilter && groupFilter !== "top");
 
-    // Also include user's learned tags in search suggestions first!
     const userMatches = [];
     const seen = new Set();
 
-    for (const [uTag, cnt] of Object.entries(state.tagStats || {})) {
-      if (!uTag || cnt <= 0) continue;
-      const l = uTag.toLowerCase();
-      if (q && !l.includes(q)) continue;
-      if (!q && !state.addingChipInline && chipNorms.has(normalizeBaseToken(uTag))) continue;
-      seen.add(l);
-      userMatches.push({ t: uTag, c: "nyaa", d: `Использовано вами ${cnt}×`, p: 1000000 + cnt });
+    // Only include user's learned tags when searching or on "top" tab (never bleed into specific category tabs!)
+    if (!strictGroup) {
+      const sortedStats = Object.entries(state.tagStats || {}).sort((a, b) => b[1] - a[1]);
+      for (const [uTag, cnt] of sortedStats) {
+        if (!uTag || cnt <= 0) continue;
+        const l = uTag.toLowerCase();
+        if (q && !l.includes(q)) continue;
+        if (!q && !state.addingChipInline && chipNorms.has(normalizeBaseToken(uTag))) continue;
+        seen.add(l);
+        userMatches.push({ t: uTag, c: "nyaa", d: `Использовано вами ${cnt}×`, p: 1000000 + cnt });
+      }
     }
 
     const prefixMatches = [];
@@ -833,8 +988,9 @@
     for (let i = 0; i < pool.length; i++) {
       const item = pool[i];
       const tag = item.t;
-      if (!tag || tag.endsWith(":")) continue;
-      if (groupFilter && groupFilter !== "top" && item.g && item.g !== groupFilter) continue;
+      if (!tag || S.isBrokenNamespaceChip(tag)) continue;
+      // Strict category filtering: custom tags without .g stay in "top" and search, never bleed into specific category tabs
+      if (strictGroup && item.g !== groupFilter) continue;
 
       const lowerTag = tag.toLowerCase();
       if (seen.has(lowerTag)) continue;
@@ -865,6 +1021,7 @@
   }
 
   function showToast(msg) {
+    if (!document.body) return;
     if (!toastEl) {
       toastEl = document.createElement("div");
       toastEl.style.cssText = "position:fixed;bottom:18px;right:18px;background:#18181b;color:#4ade80;border:1px solid #2ea043;padding:8px 14px;border-radius:6px;font-family:-apple-system,sans-serif;font-size:13px;font-weight:600;z-index:2147483647;box-shadow:0 6px 20px rgba(0,0,0,0.6);transition:opacity 0.2s;pointer-events:none;opacity:0;";
@@ -875,7 +1032,29 @@
     clearTimeout(toastEl._timer);
     toastEl._timer = setTimeout(() => {
       if (toastEl) toastEl.style.opacity = "0";
-    }, 1600);
+    }, 1800);
+  }
+
+  function suppressPanel() {
+    isPanelSuppressed = true;
+    closeDropdown();
+    updateInbarButtons();
+    syncNativeAutocompleteAttr();
+    showToast("Панель скрыта (Alt+S или ★ в строке чтобы вернуть)");
+  }
+
+  function unsuppressAndOpenPanel() {
+    isPanelSuppressed = false;
+    updateInbarButtons();
+    openDropdown();
+  }
+
+  function togglePanelSuppression() {
+    if (isPanelSuppressed || !isDropdownOpen) {
+      unsuppressAndOpenPanel();
+    } else {
+      suppressPanel();
+    }
   }
 
   function createInbarControls(input) {
@@ -893,25 +1072,29 @@
       <style>
         .inbar-wrap {
           display: flex; align-items: center; justify-content: flex-end;
-          gap: 5px; pointer-events: auto; height: 100%; padding-right: 6px;
+          gap: 4px; pointer-events: auto; height: 100%; padding-right: 5px;
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }
         .ib-btn {
           display: inline-flex; align-items: center; justify-content: center;
           width: 22px; height: 22px; border-radius: 50%; border: none;
           background: rgba(82, 82, 91, 0.85); color: #e4e4e7;
-          font-size: 14px; line-height: 1; cursor: pointer; padding: 0;
+          font-size: 13px; line-height: 1; cursor: pointer; padding: 0;
           transition: background 0.12s, color 0.12s; user-select: none;
         }
         .ib-btn:hover { background: #71717a; color: #fff; }
         .ib-btn.clear-btn { font-size: 15px; font-weight: 600; }
         .ib-btn.clear-btn:hover { background: #ed2553; color: #fff; }
         .ib-btn.word-btn { border-radius: 4px; width: 24px; font-size: 12px; background: rgba(63, 63, 70, 0.85); }
+        .ib-btn.toggle-btn { background: rgba(39, 39, 42, 0.85); color: #f5b942; font-size: 12px; border: 1px solid rgba(245, 185, 66, 0.45); }
+        .ib-btn.toggle-btn.suppressed { background: rgba(237, 37, 83, 0.9); color: #fff; border-color: #ff6b8b; }
+        .ib-btn.toggle-btn:hover { background: #ed2553; color: #fff; border-color: #ff6b8b; }
         .hidden { display: none !important; }
       </style>
       <div class="inbar-wrap">
         <button type="button" class="ib-btn word-btn hidden" id="ib-del-word" title="Стереть последнее слово / тег (⌫)">⌫</button>
-        <button type="button" class="ib-btn clear-btn hidden" id="ib-clear" title="Очистить всю строку и открыть список (×)">×</button>
+        <button type="button" class="ib-btn clear-btn hidden" id="ib-clear" title="Очистить всю строку (×)">×</button>
+        <button type="button" class="ib-btn toggle-btn hidden" id="ib-toggle-panel" title="Показать / скрыть панель Smart Search (Alt+S)">★</button>
       </div>
     `;
 
@@ -919,12 +1102,17 @@
       e.preventDefault();
       e.stopPropagation();
       setInputValue(activeInput, "", true);
-      openDropdown();
+      if (!isPanelSuppressed) openDropdown();
     });
     inbarShadow.getElementById("ib-del-word").addEventListener("mousedown", (e) => {
       e.preventDefault();
       e.stopPropagation();
       deleteLastWord();
+    });
+    inbarShadow.getElementById("ib-toggle-panel").addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      togglePanelSuppression();
     });
 
     positionInbarControls();
@@ -933,16 +1121,21 @@
 
   function positionInbarControls() {
     if (!activeInput || !inbarHost) return;
+    if (!isElementVisible(activeInput)) {
+      inbarHost.style.display = "none";
+      return;
+    }
     const rect = activeInput.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) {
+    if (rect.bottom < 0 || rect.top > window.innerHeight) {
       inbarHost.style.display = "none";
       return;
     }
     inbarHost.style.display = "block";
     const wrapHeight = Math.min(rect.height, 34);
+    const neededWidth = isPanelSuppressed ? ((activeInput.value || "").length > 0 ? 84 : 30) : 60;
     inbarHost.style.top = `${rect.top + (rect.height - wrapHeight) / 2}px`;
-    inbarHost.style.left = `${rect.right - 60}px`;
-    inbarHost.style.width = `58px`;
+    inbarHost.style.left = `${Math.max(4, rect.right - neededWidth - 2)}px`;
+    inbarHost.style.width = `${neededWidth}px`;
     inbarHost.style.height = `${wrapHeight}px`;
   }
 
@@ -951,18 +1144,33 @@
     const hasText = (activeInput.value || "").length > 0;
     const clearBtn = inbarShadow.getElementById("ib-clear");
     const wordBtn = inbarShadow.getElementById("ib-del-word");
-    if (!activeInput.dataset.origPaddingRight) {
-      activeInput.dataset.origPaddingRight = activeInput.style.paddingRight || "12px";
+    const toggleBtn = inbarShadow.getElementById("ib-toggle-panel");
+
+    // Preserve exact original inline paddingRight (including empty string "") so site CSS is never clobbered!
+    if (!activeInput.dataset.origPaddingRightSaved) {
+      activeInput.dataset.origPaddingRightSaved = "1";
+      activeInput.dataset.origPaddingRight = activeInput.style.paddingRight || "";
     }
+
+    if (isPanelSuppressed) {
+      toggleBtn.classList.remove("hidden");
+      toggleBtn.classList.add("suppressed");
+      toggleBtn.title = "Панель скрыта — нажмите, чтобы вернуть Smart Search (Alt+S)";
+    } else {
+      toggleBtn.classList.add("hidden");
+      toggleBtn.classList.remove("suppressed");
+    }
+
     if (hasText) {
       clearBtn.classList.remove("hidden");
       wordBtn.classList.remove("hidden");
-      activeInput.style.paddingRight = "60px";
+      activeInput.style.paddingRight = isPanelSuppressed ? "86px" : "60px";
     } else {
       clearBtn.classList.add("hidden");
       wordBtn.classList.add("hidden");
-      activeInput.style.paddingRight = activeInput.dataset.origPaddingRight;
+      activeInput.style.paddingRight = isPanelSuppressed ? "34px" : activeInput.dataset.origPaddingRight;
     }
+    positionInbarControls();
   }
 
   function createDropdownHost() {
@@ -990,6 +1198,11 @@
           flex-direction: column;
           user-select: none;
         }
+        .nh-dropdown.side-mode {
+          border: 1px solid #444;
+          border-radius: 6px;
+          overflow: hidden;
+        }
         .nh-results {
           overflow-y: auto;
           flex: 1;
@@ -998,16 +1211,18 @@
         .nh-results::-webkit-scrollbar-track { background: #1a1a1a; }
         .nh-results::-webkit-scrollbar-thumb { background: #4a4a4a; }
 
-        /* Calm Top Mini Action Strip */
         .top-mini-bar {
-          display: flex; align-items: center; justify-content: space-between;
-          padding: 6px 14px; background: #191919; border-bottom: 1px solid #2b2b2b;
-          font-size: 12px; color: #8c8c8c;
+          display: flex; align-items: center; justify-content: space-between; gap: 8px;
+          padding: 6px 12px; background: #191919; border-bottom: 1px solid #2b2b2b;
+          font-size: 12px; color: #8c8c8c; flex-wrap: wrap;
+        }
+        .top-mini-bar.draggable {
+          cursor: move;
         }
         .mini-btn {
           background: #262626; color: #cfcfcf; border: 1px solid #363636;
-          border-radius: 3px; padding: 3px 9px; font-size: 12px; cursor: pointer;
-          display: inline-flex; align-items: center; gap: 5px;
+          border-radius: 3px; padding: 3px 8px; font-size: 12px; cursor: pointer;
+          display: inline-flex; align-items: center; gap: 4px;
           font-family: inherit; transition: background 0.12s, color 0.12s;
         }
         .mini-btn:hover { background: #333333; color: #fff; }
@@ -1017,13 +1232,12 @@
         }
         .mini-btn.run-btn:hover { background: #d41c47; }
 
-        /* Block Constructor Panel */
         .builder-panel {
           padding: 12px 14px; background: #1a1a1a; border-bottom: 1px solid #2b2b2b;
         }
         .builder-title {
           font-size: 12.5px; font-weight: 700; color: #d9d9d9; margin-bottom: 8px;
-          display: flex; align-items: center; justify-content: space-between;
+          display: flex; align-items: center; justify-content: space-between; gap: 8px;
         }
         .builder-row {
           display: flex; align-items: center; justify-content: space-between;
@@ -1033,9 +1247,7 @@
         .builder-left {
           display: flex; align-items: center; gap: 9px; cursor: pointer; flex: 1;
         }
-        .builder-arrows {
-          display: inline-flex; gap: 4px;
-        }
+        .builder-arrows { display: inline-flex; gap: 4px; }
         .arr-btn {
           background: #2e2e2e; color: #ccc; border: 1px solid #3d3d3d;
           border-radius: 3px; width: 26px; height: 24px; cursor: pointer;
@@ -1043,18 +1255,14 @@
         }
         .arr-btn:hover { background: #3d3d3d; color: #fff; }
 
-        /* Spacious Pinned & Frequent Chips Bars — ZERO LAYOUT SHIFT ON HOVER! */
         .chips-bar {
           display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
           padding: 10px 14px; background: #1b1b1b; border-bottom: 1px solid #2b2b2b;
         }
         .chips-label {
-          font-size: 12px; color: #8c8c8c; margin-right: 4px;
-          font-weight: 500;
+          font-size: 12px; color: #8c8c8c; margin-right: 4px; font-weight: 500;
         }
-        .chip-wrap {
-          display: inline-flex; align-items: center; position: relative;
-        }
+        .chip-wrap { display: inline-flex; align-items: center; position: relative; }
         .chip-btn {
           background: #262626; color: #d9d9d9; border: 1px solid #363636;
           border-radius: 4px; padding: 4px 10px; font-size: 13px; cursor: pointer;
@@ -1071,8 +1279,8 @@
         .chip-btn.freq-btn.included { background: #6b4c1b; color: #fff3d1; border-color: #b8862d; }
         .chip-btn.freq-btn.excluded { background: #521824; color: #ffd4dd; border-color: #b8324f; }
         .freq-cnt { font-size: 11px; color: #8c8c8c; font-family: "Noto Sans", sans-serif; }
+        .chip-ru { font-size: 11px; color: #9ca3af; font-family: "Noto Sans", sans-serif; font-weight: 400; }
 
-        /* Absolute badge overlay — never alters width of .chip-wrap, 0% jitter! */
         .chip-del {
           position: absolute; top: -6px; right: -6px;
           width: 16px; height: 16px; border-radius: 50%;
@@ -1089,22 +1297,17 @@
           border-radius: 4px; padding: 4px 10px; font-size: 12.5px; cursor: pointer;
         }
         .chip-add-btn:hover { color: #d9d9d9; border-color: #777; }
-        .inline-chip-box {
-          display: inline-flex; align-items: center; gap: 5px;
-        }
+        .inline-chip-box { display: inline-flex; align-items: center; gap: 5px; }
         .inline-chip-input {
           background: #141414; color: #fff; border: 1px solid #ed2553;
-          border-radius: 4px; padding: 4px 9px; font-size: 13px; width: 170px; outline: none;
+          border-radius: 4px; padding: 4px 9px; font-size: 13px; width: 190px; outline: none;
         }
 
-        /* Optional Capsules Bar */
         .capsules-bar {
           display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
           padding: 8px 14px; background: #181c24; border-bottom: 1px solid #2b2b2b;
         }
-        .capsule-label {
-          font-size: 12px; color: #8c8c8c; margin-right: 4px;
-        }
+        .capsule-label { font-size: 12px; color: #8c8c8c; margin-right: 4px; }
         .q-capsule {
           display: inline-flex; align-items: center; gap: 5px;
           background: #263859; color: #e6f0ff; border: 1px solid #3d5a80;
@@ -1116,7 +1319,6 @@
           background: #4c111b; color: #fecdd3; border-color: #9e2a3b; text-decoration: line-through;
         }
 
-        /* Optional Operators Bar */
         .ops-bar {
           display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
           padding: 8px 14px; background: #1b1b1b; border-bottom: 1px solid #2b2b2b;
@@ -1128,10 +1330,7 @@
         .op-btn:hover { background: #333; color: #fff; }
         .op-btn.active { background: #2b4c7e; color: #fff; border-color: #4a76b8; }
 
-        /* Optional Category Catalog */
-        .catalog-drawer {
-          background: #1b1b1b; border-bottom: 1px solid #2b2b2b;
-        }
+        .catalog-drawer { background: #1b1b1b; border-bottom: 1px solid #2b2b2b; }
         .cat-tabs {
           display: flex; align-items: center; gap: 6px; overflow-x: auto;
           padding: 8px 14px; background: #171717; border-bottom: 1px solid #2b2b2b;
@@ -1143,9 +1342,8 @@
         }
         .cat-tab.active { background: #ed2553; color: #fff; border-color: #ed2553; }
 
-        /* Authentic nhentai.net Rows (41px height, 10px 14px padding, subtle #2b2b2b borders) */
         .nh-section-hdr {
-          display: flex; align-items: center; justify-content: space-between;
+          display: flex; align-items: center; justify-content: space-between; gap: 8px;
           padding: 7px 14px; font-size: 12px; font-weight: 500;
           color: #8c8c8c; background: #1a1a1a; border-bottom: 1px solid #2b2b2b;
         }
@@ -1193,19 +1391,15 @@
           color: #8c8c8c; font-size: 13px; margin-left: auto; padding-left: 10px; flex-shrink: 0;
         }
 
-        /* Square 40px right-side cells matching Screenshot_35.png */
         .nh-cell-action {
           width: 40px; display: flex; align-items: center; justify-content: center;
           border-left: 1px solid #2b2b2b; color: #9e9e9e; cursor: pointer;
-          font-size: 16px; flex-shrink: 0; background: transparent; transition: background 0.1s, color 0.1s, opacity 0.12s;
+          font-size: 16px; flex-shrink: 0; background: transparent; transition: background 0.1s, color 0.1s;
         }
         .nh-cell-action:hover { background: #323232; color: #fff; }
         .nh-cell-action.star-cell.active, .nh-cell-action.star-cell:hover { color: #f5b942; }
         .nh-cell-action.del-cell:hover { background: #3a2026; color: #ff6b8b; }
-        /* Secondary actions (append →, edit ✎) stay subtle until row hover so UI stays as clean as nhentai */
-        .nh-cell-action.sec-action {
-          width: 34px; font-size: 13px; color: #707070;
-        }
+        .nh-cell-action.sec-action { width: 34px; font-size: 13px; color: #707070; }
         .nh-more-row {
           display: flex; align-items: center; justify-content: space-between;
           padding: 9px 14px; background: #1f1f1f; border-bottom: 1px solid #2b2b2b;
@@ -1215,7 +1409,8 @@
         .nh-add-fav-btn { color: #9e9e9e; font-size: 13px; cursor: pointer; padding: 2px 6px; border-radius: 3px; }
         .nh-add-fav-btn:hover { color: #f5b942; background: rgba(245, 185, 66, 0.1); }
         .nh-edit-wrap { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 12px; background: #262626; }
-        .nh-edit-input { flex: 1; background: #141414; color: #fff; border: 1px solid #555; border-radius: 3px; padding: 6px 10px; font-size: 14px; }
+        .nh-edit-input { flex: 1; background: #141414; color: #fff; border: 1px solid #555; border-radius: 3px; padding: 6px 10px; font-size: 14px; outline: none; }
+        .nh-edit-input:focus { border-color: #ed2553; }
         .nh-edit-save { background: #2ea043; color: #fff; border: none; border-radius: 3px; padding: 6px 12px; cursor: pointer; font-size: 13px; font-weight: 600; }
         .nh-edit-cancel { background: #444; color: #ddd; border: none; border-radius: 3px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
       </style>
@@ -1230,8 +1425,46 @@
   }
 
   function positionDropdown() {
-    if (!activeInput || !hostEl) return;
+    if (!activeInput || !hostEl || !dropdownEl) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     const rect = activeInput.getBoundingClientRect();
+    const isSide = state.settings.panelMode === "side";
+
+    dropdownEl.classList.toggle("side-mode", isSide);
+
+    if (isSide) {
+      const width = Math.min(460, Math.max(300, vw - 24));
+      let left;
+      let top;
+      if (state.settings.panelPos && Number.isFinite(state.settings.panelPos.x) && Number.isFinite(state.settings.panelPos.y)) {
+        left = Math.max(8, Math.min(state.settings.panelPos.x, vw - width - 8));
+        top = Math.max(8, Math.min(state.settings.panelPos.y, vh - 140));
+      } else {
+        const spaceRight = vw - rect.right - 20;
+        if (spaceRight >= 340) {
+          left = rect.right + 12;
+          top = Math.max(12, Math.min(rect.top, vh - 460));
+        } else {
+          // Dock to right edge below or above without covering the area directly beneath input when possible
+          left = Math.max(8, vw - width - 12);
+          top = Math.max(12, Math.min(rect.bottom + 10, vh - 460));
+          if (rect.left + rect.width > left && rect.left >= 340) {
+            left = Math.max(8, rect.left - width - 12);
+            top = Math.max(12, Math.min(rect.top, vh - 460));
+          }
+        }
+      }
+      const maxH = Math.max(180, Math.min(560, vh - top - 12));
+      hostEl.style.bottom = "";
+      hostEl.style.top = `${top}px`;
+      hostEl.style.left = `${left}px`;
+      hostEl.style.width = `${width}px`;
+      dropdownEl.style.maxHeight = `${maxH}px`;
+      return;
+    }
+
+    // Standard "below" mode with full viewport width & vertical clamping (opens above if near bottom!)
     const group = activeInput.closest(".input-group, form.search, form");
     let width = rect.width;
     let left = rect.left;
@@ -1239,31 +1472,47 @@
       const gRect = group.getBoundingClientRect();
       width = Math.max(rect.width, gRect.right - rect.left);
     }
-    width = Math.max(width, 470);
-    if (left + width > window.innerWidth - 12) {
-      left = Math.max(8, window.innerWidth - width - 12);
-    }
-    hostEl.style.top = `${rect.bottom}px`;
+    width = Math.min(Math.max(width, 470), Math.max(260, vw - 16));
+    left = Math.max(8, Math.min(left, vw - width - 8));
+
+    const spaceBelow = vh - rect.bottom - 10;
+    const spaceAbove = rect.top - 10;
+
     hostEl.style.left = `${left}px`;
     hostEl.style.width = `${width}px`;
+
+    if (spaceBelow < 220 && spaceAbove > spaceBelow) {
+      const maxH = Math.max(160, Math.min(560, spaceAbove));
+      hostEl.style.top = "";
+      hostEl.style.bottom = `${Math.max(8, vh - rect.top)}px`;
+      dropdownEl.style.maxHeight = `${maxH}px`;
+    } else {
+      const maxH = Math.max(160, Math.min(560, Math.max(160, spaceBelow)));
+      hostEl.style.bottom = "";
+      hostEl.style.top = `${Math.max(8, Math.min(rect.bottom, vh - maxH - 8))}px`;
+      dropdownEl.style.maxHeight = `${maxH}px`;
+    }
   }
 
   async function openDropdown() {
-    if (!activeInput || !isSiteEnabled()) return;
+    if (!activeInput || !isSiteEnabled() || isPanelSuppressed) return;
     await ensureBuiltinTagDb();
     createDropdownHost();
     isDropdownOpen = true;
     positionDropdown();
     renderDropdownContent();
     hostEl.style.display = "block";
+    syncNativeAutocompleteAttr();
   }
 
   function closeDropdown() {
     isDropdownOpen = false;
     state.editingId = null;
+    state.draftNewFav = null;
     state.addingChipInline = false;
     state.showLayoutModal = false;
     if (hostEl) hostEl.style.display = "none";
+    syncNativeAutocompleteAttr();
   }
 
   function escapeHtml(str) {
@@ -1306,7 +1555,50 @@
     return [{ id: "top", label: "🔥 Популярные" }];
   }
 
-  // Renders an individual block by ID according to user's Block Constructor order!
+  function getQuickSiteFilters() {
+    const cat = getSiteCategory();
+    const key = getProfileKey();
+    if (cat === "exhentai") {
+      return [
+        { label: "★ 4+", tag: "rating:4" },
+        { label: "★ 5", tag: "rating:5" },
+        { label: "📖 20+ стр.", tag: "pages:>20" },
+        { label: "📖 50+ стр.", tag: "pages:>50" },
+        { label: "📚 100+ стр.", tag: "pages:>100" },
+        { label: "🚫 Без AI", tag: '-other:"ai generated$"' },
+        { label: "🚫 Без Яоя", tag: "-male:yaoi$" }
+      ];
+    }
+    if (cat === "nhentai") {
+      return [
+        { label: "📖 20+ стр.", tag: "pages:>20" },
+        { label: "📖 50+ стр.", tag: "pages:>50" },
+        { label: "📚 100+ стр.", tag: "pages:>100" },
+        { label: "🚫 Без AI", tag: '-"ai generated"' },
+        { label: "🚫 Без Яоя", tag: "-yaoi" }
+      ];
+    }
+    if (cat === "booru") {
+      const scoreTag = key.includes("gelbooru") ? "sort:score:desc" : "order:score";
+      return [
+        { label: "🔥 По рейтингу", tag: scoreTag },
+        { label: "🟢 SFW", tag: "rating:general" },
+        { label: "🔞 NSFW", tag: "rating:explicit" },
+        { label: "🚫 Без видео", tag: "-animated" }
+      ];
+    }
+    return [];
+  }
+
+  function renderChipButtonHtml(chipText, cls, ruDesc, extraClass = "", extraHtml = "", titleOverride = "") {
+    const showRu = Boolean(state.settings.showRuTranslations && ruDesc);
+    const shortRu = showRu ? (ruDesc.length > 22 ? ruDesc.slice(0, 21) + "…" : ruDesc) : "";
+    const tip = titleOverride || (ruDesc ? `${ruDesc} | ЛКМ: +тег | ПКМ: -тег` : "ЛКМ: +тег | ПКМ: -тег (исключить)");
+    return `<button type="button" class="chip-btn ${extraClass} ${cls}" data-chip="${escapeHtml(chipText)}" title="${escapeHtml(tip)}">
+      <span>${escapeHtml(chipText)}</span>${shortRu ? `<span class="chip-ru">(${escapeHtml(shortRu)})</span>` : ""}${extraHtml}
+    </button>`;
+  }
+
   function renderSingleBlock(blockId, trimmedVal, tokens) {
     if (blockId === "chips") {
       let h = `<div class="chips-bar">
@@ -1316,13 +1608,13 @@
         const cls = chipState === "included" ? "included" : chipState === "excluded" ? "excluded" : "";
         const ruDesc = getTagDescription(chip);
         h += `<span class="chip-wrap">
-          <button type="button" class="chip-btn ${cls}" data-chip="${escapeHtml(chip)}" title="${escapeHtml(ruDesc ? ruDesc + " | ЛКМ: +тег | ПКМ: -тег" : "ЛКМ: +тег | ПКМ: -тег (исключить)")}">${escapeHtml(chip)}</button>
+          ${renderChipButtonHtml(chip, cls, ruDesc)}
           <button type="button" class="chip-del" data-del-chip="${escapeHtml(chip)}" title="Убрать из любимых тегов">×</button>
         </span>`;
       }
       if (state.addingChipInline) {
         h += `<span class="inline-chip-box">
-          <input type="text" class="inline-chip-input" id="nh-inline-chip-input" placeholder="Кликните тег ниже или введите..." autocomplete="off" />
+          <input type="text" class="inline-chip-input" id="nh-inline-chip-input" placeholder="Введите тег или кликните ниже..." autocomplete="off" />
           <button type="button" class="chip-add-btn" id="nh-cancel-inline-chip" title="Закрыть">✕</button>
         </span>`;
       } else {
@@ -1335,24 +1627,27 @@
     if (blockId === "frequent") {
       const limit = state.showAllFrequent ? 30 : (state.settings.maxFrequentTags || 12);
       const freqList = getFrequentUserTagsForSite(limit);
-      if (!freqList.length) return "";
+      const hasIgnored = state.ignoredTags.length > 0;
+      if (!freqList.length && !hasIgnored) return "";
       let h = `<div class="nh-section-hdr">
         <span>🔥 Частые теги из вашего поиска на ${escapeHtml(getProfileKey())} (ЛКМ: + | ПКМ: -)</span>
-        <span style="cursor:pointer;color:#f5b942;text-transform:none;" data-action="toggle-more-freq">${state.showAllFrequent ? "▴ Компактно" : "▾ Ещё"}</span>
-      </div>
-      <div class="chips-bar" style="background:#191c22;">`;
-      for (const item of freqList) {
-        const chipState = getChipStateInInput(item.tag, trimmedVal);
-        const cls = chipState === "included" ? "included" : chipState === "excluded" ? "excluded" : "";
-        h += `<span class="chip-wrap">
-          <button type="button" class="chip-btn freq-btn ${cls}" data-chip="${escapeHtml(item.tag)}" title="Вы искали это ${item.count} раз(а) | ЛКМ: +в поиск | ПКМ: -исключить">
-            <span>${escapeHtml(item.tag)}</span>
-            <span class="freq-cnt">${item.count}×</span>
-          </button>
-          <button type="button" class="chip-del" data-del-freq="${escapeHtml(item.tag)}" title="Забыть этот тег на этом сайте">×</button>
-        </span>`;
+        <div style="display:flex;gap:10px;align-items:center;">
+          ${hasIgnored ? `<span style="cursor:pointer;color:#93c5fd;text-transform:none;" data-action="restore-ignored-tags" title="Вернуть ранее скрытые теги">↺ Скрытые (${state.ignoredTags.length})</span>` : ""}
+          ${freqList.length ? `<span style="cursor:pointer;color:#f5b942;text-transform:none;" data-action="toggle-more-freq">${state.showAllFrequent ? "▴ Компактно" : "▾ Ещё"}</span>` : ""}
+        </div>
+      </div>`;
+      if (freqList.length) {
+        h += `<div class="chips-bar" style="background:#191c22;">`;
+        for (const item of freqList) {
+          const chipState = getChipStateInInput(item.tag, trimmedVal);
+          const cls = chipState === "included" ? "included" : chipState === "excluded" ? "excluded" : "";
+          h += `<span class="chip-wrap">
+            ${renderChipButtonHtml(item.tag, cls, "", "freq-btn", `<span class="freq-cnt">${item.count}×</span>`, `Вы искали это ${item.count} раз(а) | ЛКМ: +в поиск | ПКМ: -исключить`)}
+            <button type="button" class="chip-del" data-del-freq="${escapeHtml(item.tag)}" title="Скрыть этот тег на этом сайте">×</button>
+          </span>`;
+        }
+        h += `</div>`;
       }
-      h += `</div>`;
       return h;
     }
 
@@ -1361,12 +1656,25 @@
       const favLimit = state.showAllSaved ? filteredFavs.length : Math.min(4, filteredFavs.length);
       const visibleFavs = filteredFavs.slice(0, favLimit);
       let h = "";
-      visibleFavs.forEach((fav, idx) => {
+
+      // In-memory draft row for "+ Добавить" — NEVER persists empty record on Cancel!
+      if (state.draftNewFav) {
+        h += `
+          <div class="nh-row" data-draft="1">
+            <div class="nh-edit-wrap">
+              <input type="text" class="nh-edit-input" id="draft-fav-input" value="${escapeHtml(state.draftNewFav.text)}" placeholder="Введите новый запрос для избранного..." />
+              <button type="button" class="nh-edit-save" data-action="save-draft-fav">OK</button>
+              <button type="button" class="nh-edit-cancel" data-action="cancel-draft-fav">Отмена</button>
+            </div>
+          </div>`;
+      }
+
+      visibleFavs.forEach((fav) => {
         if (state.editingId === fav.id) {
           h += `
             <div class="nh-row" data-id="${escapeHtml(fav.id)}">
               <div class="nh-edit-wrap">
-                <input type="text" class="nh-edit-input" id="edit-text-${escapeHtml(fav.id)}" value="${escapeHtml(fav.text)}" placeholder="Текст запроса..." />
+                <input type="text" class="nh-edit-input" id="edit-text-${escapeHtml(fav.id)}" data-edit-id="${escapeHtml(fav.id)}" value="${escapeHtml(fav.text)}" placeholder="Текст запроса..." />
                 <button type="button" class="nh-edit-save" data-action="save-edit" data-id="${escapeHtml(fav.id)}">OK</button>
                 <button type="button" class="nh-edit-cancel" data-action="cancel-edit">Отмена</button>
               </div>
@@ -1375,7 +1683,7 @@
         }
         const isCodeLike = /[\[\]":$]/.test(fav.text);
         h += `
-          <div class="nh-row" draggable="true" data-idx="${idx}" data-id="${escapeHtml(fav.id)}">
+          <div class="nh-row" draggable="true" data-id="${escapeHtml(fav.id)}">
             <div class="nh-cell-main" data-action="run-query" data-query="${escapeHtml(fav.text)}" data-id="${escapeHtml(fav.id)}" title="ЛКМ: искать сразу | СКМ: в новой вкладке | Перетащите строку мышкой для сортировки">
               <span class="nh-star-icon">★</span>
               <span class="nh-text ${isCodeLike ? "mono" : ""}">${escapeHtml(fav.text)}</span>
@@ -1398,14 +1706,14 @@
     }
 
     if (blockId === "history") {
-      const favSet = new Set(state.favorites.map(f => f.text.trim().toLowerCase()));
+      const favSet = new Set(state.favorites.map(f => S.normalizeQueryKey(f.text)));
       const filteredHist = state.history;
       if (!filteredHist.length) return "";
       const histLimit = state.showAllRecent ? filteredHist.length : Math.min(4, filteredHist.length);
       const visibleHist = filteredHist.slice(0, histLimit);
       let h = "";
       visibleHist.forEach(item => {
-        const isFav = favSet.has(item.text.trim().toLowerCase());
+        const isFav = favSet.has(S.normalizeQueryKey(item.text));
         h += `
           <div class="nh-row">
             <div class="nh-cell-main" data-action="run-query" data-query="${escapeHtml(item.text)}" title="ЛКМ: искать сразу | СКМ: в новой вкладке">
@@ -1414,7 +1722,7 @@
               ${(item.count || 1) > 1 ? `<span class="nh-count">${item.count}×</span>` : ""}
             </div>
             <div class="nh-cell-action sec-action" data-action="append-query" data-query="${escapeHtml(item.text)}" title="Добавить к текущему запросу">→</div>
-            <div class="nh-cell-action star-cell ${isFav ? "active" : ""}" data-action="promote-hist" data-query="${escapeHtml(item.text)}" title="В избранное">${isFav ? "★" : "☆"}</div>
+            <div class="nh-cell-action star-cell ${isFav ? "active" : ""}" data-action="${isFav ? "remove-hist-fav" : "add-hist-fav"}" data-query="${escapeHtml(item.text)}" title="${isFav ? "Убрать из избранного" : "Добавить в избранное"}">${isFav ? "★" : "☆"}</div>
             <div class="nh-cell-action del-cell" data-action="delete-hist" data-id="${escapeHtml(item.id)}" title="Удалить">×</div>
           </div>`;
       });
@@ -1435,7 +1743,7 @@
         <span class="capsule-label">Сейчас в поиске:</span>`;
       tokens.forEach((tok, idx) => {
         const isNeg = tok.startsWith("-");
-        h += `<button type="button" class="q-capsule ${isNeg ? "negated" : ""}" data-cap-idx="${idx}" title="ЛКМ: убрать «${escapeHtml(tok)}» | ПКМ: минус (-)">
+        h += `<button type="button" class="q-capsule ${isNeg ? "negated" : ""}" data-cap-idx="${idx}" title="ЛКМ: убрать «${escapeHtml(tok)}» | ПКМ: минус (-) | СКМ: кавычки &quot;&quot;">
           <span>${escapeHtml(tok)}</span>
           <span style="opacity:0.75;font-size:10px;">×</span>
         </button>`;
@@ -1452,7 +1760,17 @@
         <button type="button" class="op-btn" id="op-or">OR</button>`;
       if (isNyaaSite() && nyaaSel) {
         h += `<button type="button" class="op-btn ${nyaaSel.category === "1_2" ? "active" : ""}" data-nyaa-cat="${nyaaSel.category === "1_2" ? "0_0" : "1_2"}">🎬 Anime Eng</button>
+        <button type="button" class="op-btn ${nyaaSel.category === "1_4" ? "active" : ""}" data-nyaa-cat="${nyaaSel.category === "1_4" ? "0_0" : "1_4"}">📺 Anime Raw</button>
+        <button type="button" class="op-btn ${nyaaSel.category === "3_1" ? "active" : ""}" data-nyaa-cat="${nyaaSel.category === "3_1" ? "0_0" : "3_1"}">📖 Manga</button>
+        <button type="button" class="op-btn ${nyaaSel.filter === "1" ? "active" : ""}" data-nyaa-filt="${nyaaSel.filter === "1" ? "0" : "1"}">🚫 No Remakes</button>
         <button type="button" class="op-btn ${nyaaSel.filter === "2" ? "active" : ""}" data-nyaa-filt="${nyaaSel.filter === "2" ? "0" : "2"}">✅ Trusted</button>`;
+      } else {
+        const quickFilters = getQuickSiteFilters();
+        for (const qf of quickFilters) {
+          const st = getChipStateInInput(qf.tag, trimmedVal);
+          const active = qf.tag.startsWith("-") ? st === "excluded" : st === "included";
+          h += `<button type="button" class="op-btn ${active ? "active" : ""}" data-quick-filter="${escapeHtml(qf.tag)}">${escapeHtml(qf.label)}</button>`;
+        }
       }
       h += `</div>`;
       return h;
@@ -1473,7 +1791,7 @@
         const chipState = getChipStateInInput(formatted, trimmedVal);
         const cls = chipState === "included" ? "included" : chipState === "excluded" ? "excluded" : "";
         const tip = item.d ? `${item.d} — ЛКМ: +в поиск | ПКМ: -исключить` : "ЛКМ: +в поиск | ПКМ: -исключить";
-        h += `<button type="button" class="chip-btn ${cls}" data-chip="${escapeHtml(formatted)}" title="${escapeHtml(tip)}">${escapeHtml(formatted)}</button>`;
+        h += renderChipButtonHtml(formatted, cls, item.d || "", "", "", tip);
       });
       h += `</div></div>`;
       return h;
@@ -1509,20 +1827,80 @@
     return "";
   }
 
-  function renderDropdownContent(inlineChipQuery = null) {
+  function renderInlinePickerListHtml(qStr) {
+    const cleanQ = String(qStr || "").trim();
+    const matches = queryTagDatabase(cleanQ, 35);
+    const chipLowerSet = new Set(state.chips.map(c => c.toLowerCase()));
+    let listHtml = `<div class="nh-section-hdr">
+      <span>Кликните мышкой по тегу или нажмите Enter, чтобы закрепить его:</span>
+    </div>`;
+    if (cleanQ && !S.isBrokenNamespaceChip(cleanQ) && !chipLowerSet.has(cleanQ.toLowerCase())) {
+      listHtml += `<div class="nh-row" data-action="pick-inline-chip" data-tag="${escapeHtml(cleanQ)}">
+        <div class="nh-cell-main">
+          <span class="nh-star-icon">+</span>
+          <span class="nh-text mono">Закрепить свой тег: «${escapeHtml(cleanQ)}»</span>
+        </div>
+      </div>`;
+    } else if (cleanQ && S.isBrokenNamespaceChip(cleanQ)) {
+      listHtml += `<div class="nh-row">
+        <div class="nh-cell-main" style="cursor:default;color:#f87171;">
+          <span class="nh-text">Допишите значение тега после «:» (неполный префикс не сохраняется)</span>
+        </div>
+      </div>`;
+    }
+    matches.forEach(item => {
+      const formatted = formatTagForSite(item.t);
+      const alreadyPinned = chipLowerSet.has(formatted.toLowerCase()) || chipLowerSet.has(item.t.toLowerCase());
+      listHtml += `
+        <div class="nh-row" data-action="pick-inline-chip" data-tag="${escapeHtml(formatted)}">
+          <div class="nh-cell-main">
+            <span class="nh-tag-dot dot-${escapeHtml(item.c || "general")}"></span>
+            <span class="nh-text mono cat-${escapeHtml(item.c || "general")}">${escapeHtml(formatted)}</span>
+            ${item.d ? `<span class="nh-desc">— ${escapeHtml(item.d)}</span>` : ""}
+            ${alreadyPinned ? `<span class="nh-count" style="color:#4ade80;">✓ закреплён</span>` : `<span class="nh-count">+ закрепить</span>`}
+          </div>
+        </div>`;
+    });
+    return listHtml;
+  }
+
+  function bindInlinePickerListEvents(listContainer) {
+    if (!listContainer) return;
+    listContainer.querySelectorAll('[data-action="pick-inline-chip"]').forEach(el => {
+      el.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const tag = el.dataset.tag;
+        if (!tag || S.isBrokenNamespaceChip(tag)) {
+          showToast("Допишите тег после двоеточия («:»)");
+          return;
+        }
+        const res = await sendProfileOp("ADD_CHIP", { tag });
+        if (res && res.ok) {
+          showToast(res.added ? `Тег «${tag}» закреплён!` : `Тег «${tag}» уже закреплён`);
+        } else if (res && res.error) {
+          showToast(res.error);
+        }
+        const inpVal = shadow.getElementById("nh-inline-chip-input")?.value || "";
+        renderDropdownContent(inpVal, { preserveInlineFocus: true });
+      });
+    });
+  }
+
+  function renderDropdownContent(inlineChipQuery = null, { preserveInlineFocus = false } = {}) {
     if (!headerZone || !resultsContainer || !activeInput) return;
     const rawVal = activeInput.value || "";
     const trimmedVal = rawVal.trim();
     const tokens = tokenizeSearchQuery(trimmedVal);
-    const { token } = getCurrentTokenInfo(rawVal);
+    const isSide = state.settings.panelMode === "side";
 
     const favActive = trimmedVal.length > 0 && isFavorited(trimmedVal);
-    // Top mini-strip with "⚙️ Конструктор блоков", "★ В избранное" & "🔍 Найти"
-    let headerHtml = `<div class="top-mini-bar">
-      <span>Сайт: <strong style="color:#d4d4d4;">${escapeHtml(getProfileKey())}</strong></span>
-      <div style="display:flex;gap:6px;align-items:center;">
-        ${trimmedVal.length > 0 ? `<button type="button" class="mini-btn" data-action="star-current" style="color:${favActive ? "#f5b942" : "#d4d4d4"};" title="Сохранить текущий запрос в Избранное">${favActive ? "★ В избранном" : "☆ В избранное"}</button>` : ""}
-        <button type="button" class="mini-btn ${state.showLayoutModal ? "active" : ""}" id="toggle-builder-btn" title="Настроить отображаемые блоки и их порядок">⚙️ Конструктор блоков</button>
+    let headerHtml = `<div class="top-mini-bar ${isSide ? "draggable" : ""}" id="ss-top-bar" title="${isSide ? "Потяните за шапку, чтобы переместить панель" : ""}">
+      <span>${isSide ? "⋮⋮ " : ""}Сайт: <strong style="color:#d4d4d4;">${escapeHtml(getProfileKey())}</strong></span>
+      <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+        ${trimmedVal.length > 0 ? `<button type="button" class="mini-btn" data-action="${favActive ? "remove-current-fav" : "add-current-fav"}" style="color:${favActive ? "#f5b942" : "#d4d4d4"};" title="${favActive ? "Убрать текущий запрос из Избранного" : "Сохранить текущий запрос в Избранное"}">${favActive ? "★ В избранном" : "☆ В избранное"}</button>` : ""}
+        <button type="button" class="mini-btn ${isSide ? "active" : ""}" id="toggle-side-btn" title="${isSide ? "Вернуть панель под строку поиска" : "Сдвинуть панель в сторону, чтобы открыть встроенное меню сайта"}">${isSide ? "⇤ Под строку" : "⇥ В сторону"}</button>
+        <button type="button" class="mini-btn" id="hide-panel-btn" title="Свернуть панель и не открывать при вводе (Esc / Alt+S)">− Скрыть</button>
+        <button type="button" class="mini-btn ${state.showLayoutModal ? "active" : ""}" id="toggle-builder-btn" title="Настроить отображаемые блоки и их порядок">⚙️</button>
         <button type="button" class="mini-btn run-btn" id="op-submit" title="Запустить поиск мышкой">🔍 Найти</button>
       </div>
     </div>`;
@@ -1530,8 +1908,11 @@
     if (state.showLayoutModal) {
       headerHtml += `<div class="builder-panel">
         <div class="builder-title">
-          <span>⚙️ КОНСТРУКТОР БЛОКОВ (галочка — вкл/выкл, ▲/▼ — порядок строк):</span>
-          <button type="button" class="mini-btn" id="reset-layout-btn" title="Вернуть стандартный порядок">↺ Сброс</button>
+          <span>⚙️ КОНСТРУКТОР БЛОКОВ (галочка — вкл/выкл, ▲/▼ — порядок):</span>
+          <div style="display:flex;gap:5px;">
+            ${state.ignoredTags.length > 0 ? `<button type="button" class="mini-btn" data-action="restore-ignored-tags">↺ Скрытые (${state.ignoredTags.length})</button>` : ""}
+            <button type="button" class="mini-btn" id="reset-layout-btn" title="Вернуть стандартный порядок">↺ Сброс</button>
+          </div>
         </div>`;
       state.blockLayout.forEach((b, idx) => {
         headerHtml += `<div class="builder-row">
@@ -1550,43 +1931,25 @@
 
     headerZone.innerHTML = headerHtml;
 
-    // If user is in "+ тег" inline picker mode
+    // Inline "+ тег" picker mode — preserve input DOM/value/focus across typing!
     if (state.addingChipInline) {
       const qStr = inlineChipQuery !== null ? inlineChipQuery : "";
-      const matches = queryTagDatabase(qStr, 35);
       let pickerHtml = renderSingleBlock("chips", trimmedVal, tokens);
-      pickerHtml += `<div class="nh-section-hdr">
-        <span>Кликните мышкой по тегу, чтобы закрепить его в любимых:</span>
-      </div>`;
-      if (qStr.trim() && !state.chips.includes(qStr.trim())) {
-        pickerHtml += `<div class="nh-row" data-action="pick-inline-chip" data-tag="${escapeHtml(qStr.trim())}">
-          <div class="nh-cell-main">
-            <span class="nh-star-icon">+</span>
-            <span class="nh-text mono">Закрепить свой тег: «${escapeHtml(qStr.trim())}»</span>
-          </div>
-        </div>`;
-      }
-      matches.forEach(item => {
-        const formatted = formatTagForSite(item.t);
-        const alreadyPinned = state.chips.includes(formatted) || state.chips.includes(item.t);
-        pickerHtml += `
-          <div class="nh-row" data-action="pick-inline-chip" data-tag="${escapeHtml(formatted)}">
-            <div class="nh-cell-main">
-              <span class="nh-tag-dot dot-${escapeHtml(item.c || "general")}"></span>
-              <span class="nh-text mono cat-${escapeHtml(item.c || "general")}">${escapeHtml(formatted)}</span>
-              ${item.d ? `<span class="nh-desc">— ${escapeHtml(item.d)}</span>` : ""}
-              ${alreadyPinned ? `<span class="nh-count" style="color:#4ade80;">✓ закреплён</span>` : `<span class="nh-count">+ закрепить</span>`}
-            </div>
-          </div>`;
-      });
+      pickerHtml += `<div id="nh-inline-picker-list">${renderInlinePickerListHtml(qStr)}</div>`;
       resultsContainer.innerHTML = pickerHtml;
+      const inp = shadow.getElementById("nh-inline-chip-input");
+      if (inp && qStr) {
+        inp.value = qStr;
+      }
       bindAllDropdownEvents();
+      if (preserveInlineFocus && inp) {
+        inp.focus();
+        try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+      }
       return;
     }
 
     let bodyHtml = "";
-
-    // Render all enabled blocks in the exact user-chosen order! (Zero hardcoded rows above Row 1!)
     for (const block of state.blockLayout) {
       if (!block.enabled) continue;
       bodyHtml += renderSingleBlock(block.id, trimmedVal, tokens);
@@ -1596,6 +1959,40 @@
     bindAllDropdownEvents();
   }
 
+  function setupSideDrag(topBarEl) {
+    if (!topBarEl || state.settings.panelMode !== "side") return;
+    topBarEl.addEventListener("mousedown", (e) => {
+      if (e.target.closest("button, input")) return;
+      e.preventDefault();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const rect = hostEl.getBoundingClientRect();
+      const origLeft = rect.left;
+      const origTop = rect.top;
+      let latestPos = { x: origLeft, y: origTop };
+
+      const onMove = (ev) => {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const w = hostEl.offsetWidth || 420;
+        const nextX = Math.max(8, Math.min(origLeft + (ev.clientX - startX), vw - w - 8));
+        const nextY = Math.max(8, Math.min(origTop + (ev.clientY - startY), vh - 120));
+        latestPos = { x: Math.round(nextX), y: Math.round(nextY) };
+        hostEl.style.left = `${latestPos.x}px`;
+        hostEl.style.top = `${latestPos.y}px`;
+        hostEl.style.bottom = "";
+        dropdownEl.style.maxHeight = `${Math.max(160, Math.min(560, vh - latestPos.y - 12))}px`;
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        updateSettingsPatch({ panelMode: "side", panelPos: latestPos });
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+  }
+
   function bindAllDropdownEvents() {
     if (!dropdownEl) return;
 
@@ -1603,7 +2000,23 @@
       if (e.target.tagName !== "INPUT") e.preventDefault();
     };
 
-    // Block Constructor controls
+    setupSideDrag(shadow.getElementById("ss-top-bar"));
+
+    shadow.getElementById("hide-panel-btn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      suppressPanel();
+    });
+
+    shadow.getElementById("toggle-side-btn")?.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const nextMode = state.settings.panelMode === "side" ? "below" : "side";
+      await updateSettingsPatch({ panelMode: nextMode, panelPos: null });
+      positionDropdown();
+      renderDropdownContent();
+      syncNativeAutocompleteAttr();
+      showToast(nextMode === "side" ? "Панель сдвинута в сторону (можно перетащить)" : "Панель возвращена под строку поиска");
+    });
+
     shadow.getElementById("toggle-builder-btn")?.addEventListener("click", (e) => {
       e.stopPropagation();
       state.showLayoutModal = !state.showLayoutModal;
@@ -1612,7 +2025,7 @@
 
     shadow.getElementById("reset-layout-btn")?.addEventListener("click", async (e) => {
       e.stopPropagation();
-      state.blockLayout = JSON.parse(JSON.stringify(DEFAULT_BLOCK_LAYOUT));
+      state.blockLayout = S.clone(S.DEFAULT_BLOCK_LAYOUT);
       await saveBlockLayout();
       renderDropdownContent();
       showToast("Стандартные блоки восстановлены!");
@@ -1647,7 +2060,7 @@
       });
     });
 
-    // Capsules
+    // Capsules (LMB: remove, RMB: negate, MMB: quotes)
     shadow.querySelectorAll("[data-cap-idx]").forEach(cap => {
       const idx = Number(cap.dataset.capIdx);
       cap.addEventListener("click", (e) => {
@@ -1659,9 +2072,16 @@
         e.stopPropagation();
         toggleNegateTokenAtIndex(idx);
       });
+      cap.addEventListener("auxclick", (e) => {
+        if (e.button === 1) {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleQuoteTokenAtIndex(idx);
+        }
+      });
     });
 
-    // Chips & Frequent Tags (LMB: +tag, RMB: -tag)
+    // Chips & Frequent Tags (LMB: +tag / toggle negative chip, RMB: invert)
     shadow.querySelectorAll(".chip-btn[data-chip]").forEach(btn => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -1674,25 +2094,22 @@
       });
     });
 
-    // Delete pinned chip
+    // Delete pinned chip (never refills defaults!)
     shadow.querySelectorAll("[data-del-chip]").forEach(delBtn => {
       delBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
         const chip = delBtn.dataset.delChip;
-        state.chips = state.chips.filter(c => c !== chip);
-        await saveCurrentProfile();
+        await sendProfileOp("DELETE_CHIP", { tag: chip });
         renderDropdownContent();
       });
     });
 
-    // Delete/ignore learned frequent tag
+    // Ignore frequent tag
     shadow.querySelectorAll("[data-del-freq]").forEach(delBtn => {
       delBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
         const fTag = delBtn.dataset.delFreq;
-        delete state.tagStats[fTag];
-        if (!state.ignoredTags.includes(fTag)) state.ignoredTags.push(fTag);
-        await saveCurrentProfile();
+        await sendProfileOp("IGNORE_TAG", { tag: fTag });
         renderDropdownContent();
       });
     });
@@ -1700,8 +2117,7 @@
     shadow.getElementById("nh-add-chip")?.addEventListener("click", (e) => {
       e.stopPropagation();
       state.addingChipInline = true;
-      renderDropdownContent("");
-      shadow.getElementById("nh-inline-chip-input")?.focus();
+      renderDropdownContent("", { preserveInlineFocus: true });
     });
 
     shadow.getElementById("nh-cancel-inline-chip")?.addEventListener("click", (e) => {
@@ -1712,28 +2128,85 @@
 
     const inlineInp = shadow.getElementById("nh-inline-chip-input");
     if (inlineInp) {
+      // ONLY re-render the list container below — NEVER recreate the input element while typing!
       inlineInp.addEventListener("input", () => {
-        renderDropdownContent(inlineInp.value);
+        const listEl = shadow.getElementById("nh-inline-picker-list");
+        if (listEl) {
+          listEl.innerHTML = renderInlinePickerListHtml(inlineInp.value);
+          bindInlinePickerListEvents(listEl);
+        }
       });
       inlineInp.addEventListener("keydown", async (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           const val = inlineInp.value.trim();
-          if (val && !state.chips.includes(val)) {
-            state.chips.push(val);
-            await saveCurrentProfile();
+          if (val) {
+            if (S.isBrokenNamespaceChip(val)) {
+              showToast("Допишите тег после двоеточия («:»)");
+              return;
+            }
+            const res = await sendProfileOp("ADD_CHIP", { tag: val });
+            if (res && res.ok) {
+              showToast(res.added ? `Тег «${val}» закреплён!` : `Тег «${val}» уже закреплён`);
+            }
           }
           state.addingChipInline = false;
           renderDropdownContent();
           if (activeInput) activeInput.focus();
         } else if (e.key === "Escape") {
           e.preventDefault();
+          e.stopPropagation();
           state.addingChipInline = false;
           renderDropdownContent();
           if (activeInput) activeInput.focus();
         }
       });
+      bindInlinePickerListEvents(shadow.getElementById("nh-inline-picker-list"));
     }
+
+    // Keyboard shortcuts (Enter / Escape) for favorite edit & draft inputs
+    const draftInp = shadow.getElementById("draft-fav-input");
+    if (draftInp) {
+      draftInp.addEventListener("keydown", async (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const text = S.normalizeQueryText(draftInp.value);
+          if (text) {
+            state.draftNewFav = null;
+            await addFavorite(text);
+          }
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          state.draftNewFav = null;
+          renderDropdownContent();
+        }
+      });
+    }
+
+    shadow.querySelectorAll(".nh-edit-input[data-edit-id]").forEach(editInp => {
+      editInp.addEventListener("keydown", async (e) => {
+        const id = editInp.dataset.editId;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const text = S.normalizeQueryText(editInp.value);
+          if (text) {
+            await sendProfileOp("EDIT_FAVORITE", {
+              id,
+              text,
+              learnedTags: extractMeaningfulTagsFromQuery(text)
+            });
+          }
+          state.editingId = null;
+          renderDropdownContent();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          state.editingId = null;
+          renderDropdownContent();
+        }
+      });
+    });
 
     shadow.getElementById("op-negate")?.addEventListener("click", (e) => { e.stopPropagation(); negateLastToken(); });
     shadow.getElementById("op-quote")?.addEventListener("click", (e) => { e.stopPropagation(); wrapLastTokenWithQuotes(); });
@@ -1757,6 +2230,12 @@
         renderDropdownContent();
       });
     });
+    shadow.querySelectorAll("[data-quick-filter]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleChipInInput(btn.dataset.quickFilter, "include");
+      });
+    });
 
     shadow.querySelectorAll("[data-tab-group]").forEach(tabBtn => {
       tabBtn.addEventListener("click", (e) => {
@@ -1767,11 +2246,14 @@
     });
 
     shadow.querySelectorAll("[data-action]").forEach(el => {
+      if (el.dataset.action === "pick-inline-chip") return; // already bound by bindInlinePickerListEvents
+
       el.addEventListener("auxclick", (e) => {
         if (e.button === 1 && el.dataset.action === "run-query") {
           e.preventDefault();
           e.stopPropagation();
-          submitSearch(el.dataset.query, null, true);
+          const favItem = el.dataset.id ? state.favorites.find(f => f.id === el.dataset.id) : null;
+          submitSearch(el.dataset.query, favItem || null, true);
         }
       });
 
@@ -1779,7 +2261,7 @@
         el.addEventListener("contextmenu", (e) => {
           e.preventDefault();
           e.stopPropagation();
-          toggleChipInInput(el.dataset.tag, "exclude");
+          replaceLastTokenWith(el.dataset.tag, true);
         });
       }
 
@@ -1787,37 +2269,39 @@
         e.stopPropagation();
         const action = el.dataset.action;
 
-        if (action === "pick-inline-chip") {
-          const tag = el.dataset.tag;
-          if (tag && !state.chips.includes(tag)) {
-            state.chips.push(tag);
-            await saveCurrentProfile();
-            showToast(`Тег «${tag}» закреплён!`);
-          }
-          renderDropdownContent(shadow.getElementById("nh-inline-chip-input")?.value || "");
-        } else if (action === "insert-token") {
-          replaceLastTokenWith(el.dataset.tag);
+        if (action === "insert-token") {
+          replaceLastTokenWith(el.dataset.tag, false);
         } else if (action === "add-chip-direct") {
           const tag = el.dataset.tag;
-          if (tag && !state.chips.includes(tag)) {
-            state.chips.push(tag);
-            await saveCurrentProfile();
-            renderDropdownContent();
-            showToast(`Тег «${tag}» закреплён!`);
+          if (!tag || S.isBrokenNamespaceChip(tag)) {
+            showToast("Неполный тег нельзя закрепить");
+            return;
+          }
+          const res = await sendProfileOp("ADD_CHIP", { tag });
+          renderDropdownContent();
+          if (res && res.ok) {
+            showToast(res.added ? `Тег «${tag}» закреплён!` : `Тег «${tag}» уже закреплён`);
           }
         } else if (action === "toggle-more-freq") {
           state.showAllFrequent = !state.showAllFrequent;
           renderDropdownContent();
+        } else if (action === "restore-ignored-tags") {
+          await sendProfileOp("RESTORE_IGNORED_TAGS");
+          renderDropdownContent();
+          showToast("Скрытые частые теги восстановлены!");
         } else if (action === "submit-current") {
           if (activeInput) submitSearch(activeInput.value);
-        } else if (action === "star-current") {
-          if (activeInput) toggleFavorite(activeInput.value);
+        } else if (action === "add-current-fav") {
+          if (activeInput) await addFavorite(activeInput.value);
+        } else if (action === "remove-current-fav") {
+          if (activeInput) await removeFavoriteByText(activeInput.value);
         } else if (action === "run-query") {
-          const favItem = state.favorites.find(f => f.id === el.dataset.id);
-          submitSearch(el.dataset.query, favItem || null);
+          const favItem = el.dataset.id ? state.favorites.find(f => f.id === el.dataset.id) : null;
+          submitSearch(el.dataset.query, favItem || null, false);
         } else if (action === "append-query") {
           appendTokenToInput(el.dataset.query);
         } else if (action === "edit-fav") {
+          state.draftNewFav = null;
           state.editingId = el.dataset.id;
           renderDropdownContent();
           shadow.getElementById(`edit-text-${state.editingId}`)?.focus();
@@ -1827,45 +2311,54 @@
         } else if (action === "save-edit") {
           const id = el.dataset.id;
           const textInp = shadow.getElementById(`edit-text-${id}`);
-          if (textInp && textInp.value.trim()) {
-            const idx = state.favorites.findIndex(f => f.id === id);
-            if (idx >= 0) {
-              state.favorites[idx].text = textInp.value.trim();
-              learnTagsFromQuery(textInp.value.trim(), 2);
-              await saveCurrentProfile();
-            }
+          const text = textInp ? S.normalizeQueryText(textInp.value) : "";
+          if (text) {
+            await sendProfileOp("EDIT_FAVORITE", {
+              id,
+              text,
+              learnedTags: extractMeaningfulTagsFromQuery(text)
+            });
           }
           state.editingId = null;
           renderDropdownContent();
         } else if (action === "delete-fav") {
-          state.favorites = state.favorites.filter(f => f.id !== el.dataset.id);
-          await saveCurrentProfile();
+          await sendProfileOp("REMOVE_FAVORITE", { id: el.dataset.id });
           updateInbarButtons();
           renderDropdownContent();
         } else if (action === "toggle-more-saved") {
           state.showAllSaved = !state.showAllSaved;
           renderDropdownContent();
         } else if (action === "add-new-fav") {
-          const newFavId = "fav_" + Date.now();
-          const initialText = (activeInput && activeInput.value.trim()) || (isNyaaSite() ? "[SubsPlease] " : "");
-          state.favorites.unshift({ id: newFavId, text: initialText, category: "", filter: "", addedAt: Date.now() });
-          state.editingId = newFavId;
+          const initialText = (activeInput && activeInput.value.trim()) || "";
+          state.editingId = null;
+          state.draftNewFav = { text: initialText };
           state.showAllSaved = true;
-          await saveCurrentProfile();
           renderDropdownContent();
-          shadow.getElementById(`edit-text-${newFavId}`)?.focus();
-        } else if (action === "promote-hist") {
-          await toggleFavorite(el.dataset.query);
+          shadow.getElementById("draft-fav-input")?.focus();
+        } else if (action === "save-draft-fav") {
+          const inp = shadow.getElementById("draft-fav-input");
+          const text = inp ? S.normalizeQueryText(inp.value) : "";
+          state.draftNewFav = null;
+          if (text) {
+            await addFavorite(text);
+          } else {
+            renderDropdownContent();
+          }
+        } else if (action === "cancel-draft-fav") {
+          state.draftNewFav = null;
+          renderDropdownContent();
+        } else if (action === "add-hist-fav") {
+          await addFavorite(el.dataset.query);
+        } else if (action === "remove-hist-fav") {
+          await removeFavoriteByText(el.dataset.query);
         } else if (action === "delete-hist") {
-          state.history = state.history.filter(h => h.id !== el.dataset.id);
-          await saveCurrentProfile();
+          await sendProfileOp("DELETE_HISTORY", { id: el.dataset.id });
           renderDropdownContent();
         } else if (action === "toggle-more-recent") {
           state.showAllRecent = !state.showAllRecent;
           renderDropdownContent();
         } else if (action === "clear-all-hist") {
-          state.history = [];
-          await saveCurrentProfile();
+          await sendProfileOp("CLEAR_HISTORY");
           renderDropdownContent();
         }
       });
@@ -1873,22 +2366,20 @@
 
     shadow.querySelectorAll(".nh-row[draggable='true']").forEach(row => {
       row.addEventListener("dragstart", (e) => {
-        dragSrcIndex = Number(row.dataset.idx);
+        dragSrcFavId = row.dataset.id || null;
         row.classList.add("dragging");
         e.dataTransfer.effectAllowed = "move";
       });
       row.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; });
       row.addEventListener("drop", async (e) => {
         e.preventDefault();
-        const targetIdx = Number(row.dataset.idx);
-        if (dragSrcIndex !== null && dragSrcIndex !== targetIdx) {
-          const moved = state.favorites.splice(dragSrcIndex, 1)[0];
-          state.favorites.splice(targetIdx, 0, moved);
-          await saveCurrentProfile();
+        const targetId = row.dataset.id || null;
+        if (dragSrcFavId && targetId && dragSrcFavId !== targetId) {
+          await sendProfileOp("REORDER_FAVORITES", { fromId: dragSrcFavId, toId: targetId });
           renderDropdownContent();
         }
       });
-      row.addEventListener("dragend", () => { row.classList.remove("dragging"); dragSrcIndex = null; });
+      row.addEventListener("dragend", () => { row.classList.remove("dragging"); dragSrcFavId = null; });
     });
   }
 
@@ -1897,9 +2388,26 @@
     if (target.id && target.id.startsWith("ta_")) {
       return target.id.slice(3).replace(/_/g, " ");
     }
+    const cat = getSiteCategory();
+    if (cat === "booru" && target.href) {
+      try {
+        const u = new URL(target.href, location.href);
+        const tagsParam = u.searchParams.get("tags");
+        if (tagsParam) {
+          const decoded = tagsParam.trim();
+          if (decoded && !decoded.includes(" ") && decoded.length <= 60) {
+            return decoded;
+          }
+        }
+      } catch (e) {}
+    }
     let rawName = (target.querySelector(".name")?.textContent || target.textContent || "").trim();
     if (!rawName || rawName.length > 55) return "";
-    return rawName.replace(/\s*\(\d+\)$/, "").replace(/\s+\d+[kKmM]?$/, "").trim();
+    rawName = rawName.replace(/\s*\(\d+\)$/, "").replace(/\s+\d+[kKmM]?$/, "").trim();
+    if (cat === "booru") {
+      rawName = rawName.replace(/\s+/g, "_");
+    }
+    return rawName;
   }
 
   function initPageTagCollector() {
@@ -1911,7 +2419,7 @@
     hoverPillShadow = hoverPillHost.attachShadow({ mode: "open" });
     hoverPillShadow.innerHTML = `
       <style>
-        .pill-wrap { display: inline-flex; gap: 3px; }
+        .pill-wrap { display: inline-flex; gap: 3px; padding-bottom: 4px; }
         .pill-btn {
           background: #18181b; color: #f4f4f5; border: 1px solid #ed2553;
           border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;
@@ -1927,18 +2435,39 @@
       </div>
     `;
 
+    hoverPillHost.addEventListener("mouseenter", () => {
+      clearTimeout(hoverHideTimer);
+    });
+    hoverPillHost.addEventListener("mouseleave", () => {
+      clearTimeout(hoverHideTimer);
+      hoverHideTimer = setTimeout(() => {
+        if (hoverPillHost) hoverPillHost.style.display = "none";
+      }, 200);
+    });
+
     const collectBtn = hoverPillShadow.getElementById("collect-btn");
     const searchAddBtn = hoverPillShadow.getElementById("search-add-btn");
 
     searchAddBtn.addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (!hoveredTagText || !activeInput) return;
+      if (!hoveredTagText) return;
+      if (!activeInput || !activeInput.isConnected) {
+        const found = findSearchInput();
+        if (found) attachToInput(found);
+      }
+      if (!activeInput) {
+        showToast("Поле поиска не найдено на этой странице");
+        return;
+      }
       const formatted = formatTagForSite(hoveredTagText);
-      learnTagsFromQuery(formatted, 1);
-      await saveCurrentProfile();
-      toggleChipInInput(hoveredTagText, "include");
-      showToast(`Добавлено в поиск: ${formatted}`);
+      const added = addChipToInputIdempotent(hoveredTagText);
+      if (added) {
+        await sendProfileOp("LEARN_TAGS", { tags: extractMeaningfulTagsFromQuery(formatted), weight: 1 });
+        showToast(`Добавлено в поиск: ${formatted}`);
+      } else {
+        showToast(`Уже в поиске: ${formatted}`);
+      }
     });
 
     collectBtn.addEventListener("click", async (e) => {
@@ -1946,17 +2475,20 @@
       e.stopPropagation();
       if (!hoveredTagText) return;
       const formatted = formatTagForSite(hoveredTagText);
-      if (!state.chips.includes(formatted)) {
-        state.chips.push(formatted);
-        await saveCurrentProfile();
-        if (isDropdownOpen) renderDropdownContent();
+      if (S.isBrokenNamespaceChip(formatted)) {
+        showToast("Неполный тег нельзя закрепить");
+        return;
       }
-      showToast(`Закреплено в чипсах: ${formatted}`);
+      const res = await sendProfileOp("ADD_CHIP", { tag: formatted });
+      if (isDropdownOpen) renderDropdownContent();
+      showToast(res && res.added ? `Закреплено в чипсах: ${formatted}` : `Уже в чипсах: ${formatted}`);
     });
   }
 
   function onGlobalMouseDown(e) {
     if (state.pickingElement) return;
+    // In side-docked mode, keep the panel open while interacting with the site's native dropdown!
+    if (state.settings.panelMode === "side") return;
     const path = e.composedPath ? e.composedPath() : [];
     if (
       (activeInput && path.includes(activeInput)) ||
@@ -1969,6 +2501,37 @@
     closeDropdown();
   }
 
+  function onGlobalKeyDown(e) {
+    if (!isSiteEnabled()) return;
+    // Alt+S toggles panel visibility/suppression anytime
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === "KeyS" || (e.key && e.key.toLowerCase() === "s"))) {
+      e.preventDefault();
+      if (!activeInput || !activeInput.isConnected) {
+        const found = findSearchInput();
+        if (found) attachToInput(found);
+      }
+      if (activeInput) {
+        togglePanelSuppression();
+      }
+    }
+  }
+
+  function onGlobalFocusIn(e) {
+    if (!isSiteEnabled() || state.pickingElement) return;
+    const target = e.target;
+    if (!target || (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA")) return;
+    // Re-attach cleanly when an SPA replaces the search input in DOM!
+    if (!activeInput || !activeInput.isConnected) {
+      const found = findSearchInput();
+      if (found) {
+        attachToInput(found);
+        if (found === target && !isPanelSuppressed) {
+          openDropdown();
+        }
+      }
+    }
+  }
+
   function onGlobalResizeOrScroll() {
     if (activeInput) {
       positionInbarControls();
@@ -1977,41 +2540,61 @@
   }
 
   function onGlobalMouseOver(e) {
-    if (!isSiteEnabled() || state.settings?.pageTagHover === false || !hoverPillHost) return;
-    const target = e.target.closest("a.tag, .tag a, #taglist a, .search-tag, a[href*='/tag/'], a[href*='tags=']");
-    if (!target) {
-      if (!hoverPillHost.contains(e.target)) {
-        hoverPillHost.style.display = "none";
-      }
+    if (!isSiteEnabled() || state.settings?.pageTagHover === false || !hoverPillHost) {
+      if (hoverPillHost) hoverPillHost.style.display = "none";
       return;
     }
+    const target = e.target && typeof e.target.closest === "function"
+      ? e.target.closest("a.tag, .tag a, #taglist a, .search-tag, a[href*='/tag/'], a[href*='tags=']")
+      : null;
+    if (!target) {
+      if (hoverPillHost.contains(e.target)) {
+        clearTimeout(hoverHideTimer);
+        return;
+      }
+      clearTimeout(hoverHideTimer);
+      hoverHideTimer = setTimeout(() => {
+        if (hoverPillHost) hoverPillHost.style.display = "none";
+      }, 220);
+      return;
+    }
+    clearTimeout(hoverHideTimer);
     const rawName = extractPageTagName(target);
     if (!rawName) return;
     hoveredTagText = rawName;
     const rect = target.getBoundingClientRect();
-    hoverPillHost.style.top = `${Math.max(4, rect.top - 24)}px`;
-    hoverPillHost.style.left = `${Math.min(window.innerWidth - 135, Math.max(4, rect.left))}px`;
+    // Position flush with top of tag (no dead gap!) so cursor moves cleanly onto the pill
+    hoverPillHost.style.top = `${Math.max(4, rect.top - 22)}px`;
+    hoverPillHost.style.left = `${Math.min(window.innerWidth - 140, Math.max(4, rect.left))}px`;
     hoverPillHost.style.display = "block";
   }
 
   function onGlobalPageTagClick(e) {
     if (!isSiteEnabled() || !activeInput || !e.altKey) return;
-    const target = e.target.closest("a.tag, .tag a, #taglist a, .search-tag, a[href*='/tag/'], a[href*='tags=']");
+    const target = e.target && typeof e.target.closest === "function"
+      ? e.target.closest("a.tag, .tag a, #taglist a, .search-tag, a[href*='/tag/'], a[href*='tags=']")
+      : null;
     if (!target) return;
     const rawName = extractPageTagName(target);
     if (!rawName) return;
     e.preventDefault();
     e.stopPropagation();
-    learnTagsFromQuery(formatTagForSite(rawName), 1);
-    saveCurrentProfile();
-    toggleChipInInput(rawName, "include");
-    showToast(`Добавлено в поиск: ${formatTagForSite(rawName)}`);
+    const formatted = formatTagForSite(rawName);
+    const added = addChipToInputIdempotent(rawName);
+    if (added) {
+      sendProfileOp("LEARN_TAGS", { tags: extractMeaningfulTagsFromQuery(formatted), weight: 1 });
+      showToast(`Добавлено в поиск: ${formatted}`);
+    } else {
+      showToast(`Уже в поиске: ${formatted}`);
+    }
   }
 
   function attachGlobalListeners() {
     if (globalListenersAttached) return;
     globalListenersAttached = true;
     document.addEventListener("mousedown", onGlobalMouseDown);
+    document.addEventListener("keydown", onGlobalKeyDown, true);
+    document.addEventListener("focusin", onGlobalFocusIn, true);
     window.addEventListener("resize", onGlobalResizeOrScroll);
     window.addEventListener("scroll", onGlobalResizeOrScroll, true);
     document.addEventListener("mouseover", onGlobalMouseOver);
@@ -2022,6 +2605,8 @@
     if (!globalListenersAttached) return;
     globalListenersAttached = false;
     document.removeEventListener("mousedown", onGlobalMouseDown);
+    document.removeEventListener("keydown", onGlobalKeyDown, true);
+    document.removeEventListener("focusin", onGlobalFocusIn, true);
     window.removeEventListener("resize", onGlobalResizeOrScroll);
     window.removeEventListener("scroll", onGlobalResizeOrScroll, true);
     document.removeEventListener("mouseover", onGlobalMouseOver);
@@ -2030,35 +2615,44 @@
 
   function attachToInput(input) {
     if (!input || activeInput === input) return;
+    if (activeInput) {
+      restoreNativeAutocompleteAttr();
+    }
     activeInput = input;
-    activeInput.setAttribute("autocomplete", "off");
     createInbarControls(activeInput);
 
-    activeInput.addEventListener("focus", () => {
-      if (isSiteEnabled()) {
+    if (!activeInput.dataset.smartSearchInputBound) {
+      activeInput.dataset.smartSearchInputBound = "1";
+      activeInput.addEventListener("focus", () => {
+        if (isSiteEnabled()) {
+          updateInbarButtons();
+          if (!isPanelSuppressed) openDropdown();
+        }
+      });
+      activeInput.addEventListener("click", () => {
+        if (isSiteEnabled() && !isPanelSuppressed) openDropdown();
+      });
+      activeInput.addEventListener("input", () => {
+        if (!isSiteEnabled()) return;
         updateInbarButtons();
-        openDropdown();
-      }
-    });
-    activeInput.addEventListener("click", () => {
-      if (isSiteEnabled()) openDropdown();
-    });
-    activeInput.addEventListener("input", () => {
-      if (!isSiteEnabled()) return;
-      updateInbarButtons();
-      clearTimeout(searchDebounceTimer);
-      searchDebounceTimer = setTimeout(() => {
-        if (!isDropdownOpen) openDropdown();
-        else renderDropdownContent();
-      }, 60);
-    });
-    activeInput.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        closeDropdown();
-      } else if (e.key === "Enter" && activeInput.value.trim()) {
-        recordQueryToHistory(activeInput.value);
-      }
-    });
+        if (isPanelSuppressed) return;
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(() => {
+          if (isPanelSuppressed) return;
+          if (!isDropdownOpen) openDropdown();
+          else renderDropdownContent();
+        }, 60);
+      });
+      activeInput.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          if (isDropdownOpen) {
+            suppressPanel();
+          }
+        } else if (e.key === "Enter" && activeInput.value.trim()) {
+          recordQueryToHistory(activeInput.value);
+        }
+      });
+    }
 
     const form = activeInput.closest("form");
     if (form && !form.dataset.smartSearchBound) {
@@ -2074,17 +2668,21 @@
   function detachUI() {
     closeDropdown();
     detachGlobalListeners();
+    clearTimeout(hoverHideTimer);
     if (inbarHost) { inbarHost.remove(); inbarHost = null; }
     if (hoverPillHost) { hoverPillHost.remove(); hoverPillHost = null; }
-    if (activeInput && activeInput.dataset.origPaddingRight) {
-      activeInput.style.paddingRight = activeInput.dataset.origPaddingRight;
+    if (activeInput) {
+      restoreNativeAutocompleteAttr();
+      if (activeInput.dataset.origPaddingRightSaved) {
+        activeInput.style.paddingRight = activeInput.dataset.origPaddingRight;
+      }
     }
     activeInput = null;
   }
 
   async function initOrRefresh() {
-    await loadState(false);
-    if (!isSiteEnabled()) {
+    const enabled = await loadState(false);
+    if (!enabled) {
       detachUI();
       return;
     }
@@ -2101,36 +2699,82 @@
 
   chrome.storage.onChanged.addListener(async (changes) => {
     const reloadCustomDb = Boolean(changes.customTagDatabase);
-    await loadState(reloadCustomDb);
-    if (!isSiteEnabled()) {
+    const enabled = await loadState(reloadCustomDb);
+    if (!enabled) {
       detachUI();
-    } else {
-      attachGlobalListeners();
-      initPageTagCollector();
-      if (!activeInput) {
-        const input = findSearchInput();
-        if (input) attachToInput(input);
-      }
-      updateInbarButtons();
-      if (isDropdownOpen) {
+      return;
+    }
+    attachGlobalListeners();
+    initPageTagCollector();
+    if (hoverPillHost && state.settings.pageTagHover === false) {
+      hoverPillHost.style.display = "none";
+    }
+    if (!activeInput || !activeInput.isConnected) {
+      const input = findSearchInput();
+      if (input) attachToInput(input);
+    }
+    updateInbarButtons();
+    if (isDropdownOpen) {
+      positionDropdown();
+      // Do not clobber user's live typing inside inline chip / favorite edit / draft input!
+      const isEditingInline = Boolean(state.addingChipInline || state.editingId || state.draftNewFav);
+      if (!isEditingInline) {
         renderDropdownContent();
       }
+      syncNativeAutocompleteAttr();
     }
   });
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || typeof msg !== "object") return;
     if (msg.type === "START_PICKER") {
       startElementPicker();
       sendResponse({ ok: true });
     } else if (msg.type === "FAVORITES_UPDATED") {
-      loadState(false).then(() => {
+      loadState(false).then((enabled) => {
+        if (!enabled) return;
         updateInbarButtons();
-        if (isDropdownOpen) {
+        if (isDropdownOpen && !state.addingChipInline && !state.editingId && !state.draftNewFav) {
           renderDropdownContent();
         }
       });
     }
   });
+
+  function buildSafeSelectorForElement(target) {
+    const tag = target.tagName.toLowerCase();
+    const candidates = [];
+
+    if (target.id) {
+      candidates.push(`#${CSS.escape(target.id)}`);
+    }
+    if (target.name) {
+      candidates.push(`${tag}[name="${CSS.escape(target.name)}"]`);
+    }
+    if (target.classList && target.classList.length > 0) {
+      const escapedClasses = Array.from(target.classList)
+        .filter(Boolean)
+        .map(c => `.${CSS.escape(c)}`)
+        .join("");
+      if (escapedClasses) {
+        candidates.push(`${tag}${escapedClasses}`);
+      }
+    }
+    const placeholder = target.getAttribute("placeholder");
+    if (placeholder) {
+      candidates.push(`${tag}[placeholder="${CSS.escape(placeholder)}"]`);
+    }
+    candidates.push(tag);
+
+    for (const sel of candidates) {
+      try {
+        if (document.querySelector(sel) === target) {
+          return sel;
+        }
+      } catch (e) {}
+    }
+    return candidates[0] || tag;
+  }
 
   function startElementPicker() {
     state.pickingElement = true;
@@ -2140,23 +2784,30 @@
     document.body.appendChild(banner);
 
     const onClick = async (e) => {
-      const target = e.target.closest("input, textarea");
+      const target = e.target && typeof e.target.closest === "function"
+        ? e.target.closest("input, textarea")
+        : null;
       if (target) {
         e.preventDefault();
         e.stopPropagation();
         cleanup();
-        let selector = "input";
-        if (target.id) selector = `#${CSS.escape(target.id)}`;
-        else if (target.name) selector = `input[name="${CSS.escape(target.name)}"]`;
-        else if (target.className) selector = `input.${target.className.trim().split(/\s+/).join(".")}`;
-
+        const selector = buildSafeSelectorForElement(target);
         const host = getCleanHostname();
         state.customSelectors[host] = selector;
-        await chrome.storage.local.set({ customSelectors: state.customSelectors });
+        await safeSendMessage({
+          type: "SAVE_CUSTOM_SELECTOR",
+          hostname: host,
+          selector,
+          autoEnable: true
+        });
+        await loadState(false);
         detachUI();
+        isPanelSuppressed = false;
         attachGlobalListeners();
+        initPageTagCollector();
         attachToInput(target);
         openDropdown();
+        showToast("Поле поиска сохранено!");
       }
     };
     const onKey = (e) => { if (e.key === "Escape") cleanup(); };

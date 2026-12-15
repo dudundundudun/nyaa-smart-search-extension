@@ -8,6 +8,13 @@
       "p": 1000
     },
     {
+      "t": "1080p",
+      "c": "meta",
+      "g": "video",
+      "d": "Full HD (1920x1080)",
+      "p": 990
+    },
+    {
       "t": "[SubsPlease]",
       "c": "nyaa",
       "g": "groups",
@@ -22,102 +29,18 @@
       "p": 950
     },
     {
+      "t": "Batch",
+      "c": "meta",
+      "g": "batch",
+      "d": "Весь сезон целиком (пачка)",
+      "p": 930
+    },
+    {
       "t": "[EMBER]",
       "c": "nyaa",
       "g": "groups",
       "d": "Компактный HEVC 10bit",
       "p": 920
-    },
-    {
-      "t": "[Judas]",
-      "c": "nyaa",
-      "g": "groups",
-      "d": "Сезонные батчи HEVC",
-      "p": 900
-    },
-    {
-      "t": "[ASW]",
-      "c": "nyaa",
-      "g": "groups",
-      "d": "Лёгкий HEVC 10bit",
-      "p": 880
-    },
-    {
-      "t": "[ToonsHub]",
-      "c": "nyaa",
-      "g": "groups",
-      "d": "WEB-DL релизы",
-      "p": 860
-    },
-    {
-      "t": "[Vodes]",
-      "c": "nyaa",
-      "g": "groups",
-      "d": "Качественные BD / WEB рипы",
-      "p": 840
-    },
-    {
-      "t": "[Yameii]",
-      "c": "nyaa",
-      "g": "groups",
-      "d": "Дубляж + субтитры",
-      "p": 835
-    },
-    {
-      "t": "[Moozzi2]",
-      "c": "nyaa",
-      "g": "groups",
-      "d": "BDRip максимального качества",
-      "p": 825
-    },
-    {
-      "t": "[Beatrice-Raws]",
-      "c": "nyaa",
-      "g": "groups",
-      "d": "Эталонные BDRip без сабов",
-      "p": 820
-    },
-    {
-      "t": "[Cleo]",
-      "c": "nyaa",
-      "g": "groups",
-      "d": "Компактные старые сезоны",
-      "p": 815
-    },
-    {
-      "t": "[SubsPlease] Batch",
-      "c": "nyaa",
-      "g": "batch",
-      "d": "Полный сезон от SubsPlease",
-      "p": 830
-    },
-    {
-      "t": "1080p",
-      "c": "meta",
-      "g": "video",
-      "d": "Full HD (1920x1080)",
-      "p": 990
-    },
-    {
-      "t": "720p",
-      "c": "meta",
-      "g": "video",
-      "d": "HD (1280x720)",
-      "p": 850
-    },
-    {
-      "t": "2160p",
-      "c": "meta",
-      "g": "video",
-      "d": "4K Ultra HD",
-      "p": 820
-    },
-    {
-      "t": "4K",
-      "c": "meta",
-      "g": "video",
-      "d": "4K разрешение",
-      "p": 805
     },
     {
       "t": "HEVC",
@@ -127,18 +50,18 @@
       "p": 910
     },
     {
-      "t": "x265",
-      "c": "meta",
-      "g": "video",
-      "d": "Кодек x265",
-      "p": 870
+      "t": "[Judas]",
+      "c": "nyaa",
+      "g": "groups",
+      "d": "Сезонные батчи HEVC",
+      "p": 900
     },
     {
-      "t": "AV1",
+      "t": "(Uncensored)",
       "c": "meta",
       "g": "video",
-      "d": "Новый ультра-сжатый кодек AV1",
-      "p": 790
+      "d": "Версия без цензуры",
+      "p": 895
     },
     {
       "t": "10bit",
@@ -148,11 +71,46 @@
       "p": 890
     },
     {
+      "t": "Uncensored",
+      "c": "meta",
+      "g": "video",
+      "d": "Без цензуры",
+      "p": 885
+    },
+    {
+      "t": "[ASW]",
+      "c": "nyaa",
+      "g": "groups",
+      "d": "Лёгкий HEVC 10bit",
+      "p": 880
+    },
+    {
+      "t": "Dual Audio",
+      "c": "meta",
+      "g": "batch",
+      "d": "Две дорожки (Яп + Англ)",
+      "p": 875
+    },
+    {
+      "t": "x265",
+      "c": "meta",
+      "g": "video",
+      "d": "Кодек x265",
+      "p": 870
+    },
+    {
       "t": "BD",
       "c": "meta",
       "g": "video",
       "d": "Blu-ray издание (без цензуры ТВ)",
       "p": 865
+    },
+    {
+      "t": "[ToonsHub]",
+      "c": "nyaa",
+      "g": "groups",
+      "d": "WEB-DL релизы",
+      "p": 860
     },
     {
       "t": "BDRip",
@@ -169,25 +127,11 @@
       "p": 855
     },
     {
-      "t": "(Uncensored)",
+      "t": "720p",
       "c": "meta",
       "g": "video",
-      "d": "Версия без цензуры",
-      "p": 895
-    },
-    {
-      "t": "Uncensored",
-      "c": "meta",
-      "g": "video",
-      "d": "Без цензуры",
-      "p": 885
-    },
-    {
-      "t": "Batch",
-      "c": "meta",
-      "g": "batch",
-      "d": "Весь сезон целиком (пачка)",
-      "p": 930
+      "d": "HD (1280x720)",
+      "p": 850
     },
     {
       "t": "Complete",
@@ -197,11 +141,11 @@
       "p": 845
     },
     {
-      "t": "Dual Audio",
-      "c": "meta",
-      "g": "batch",
-      "d": "Две дорожки (Яп + Англ)",
-      "p": 875
+      "t": "[Vodes]",
+      "c": "nyaa",
+      "g": "groups",
+      "d": "Качественные BD / WEB рипы",
+      "p": 840
     },
     {
       "t": "Multi-Subs",
@@ -211,6 +155,48 @@
       "p": 840
     },
     {
+      "t": "[Yameii]",
+      "c": "nyaa",
+      "g": "groups",
+      "d": "Дубляж + субтитры",
+      "p": 835
+    },
+    {
+      "t": "[SubsPlease] Batch",
+      "c": "nyaa",
+      "g": "batch",
+      "d": "Полный сезон от SubsPlease",
+      "p": 830
+    },
+    {
+      "t": "[Moozzi2]",
+      "c": "nyaa",
+      "g": "groups",
+      "d": "BDRip максимального качества",
+      "p": 825
+    },
+    {
+      "t": "[Beatrice-Raws]",
+      "c": "nyaa",
+      "g": "groups",
+      "d": "Эталонные BDRip без сабов",
+      "p": 820
+    },
+    {
+      "t": "2160p",
+      "c": "meta",
+      "g": "video",
+      "d": "4K Ultra HD",
+      "p": 820
+    },
+    {
+      "t": "[Cleo]",
+      "c": "nyaa",
+      "g": "groups",
+      "d": "Компактные старые сезоны",
+      "p": 815
+    },
+    {
       "t": "FLAC",
       "c": "meta",
       "g": "batch",
@@ -218,11 +204,11 @@
       "p": 810
     },
     {
-      "t": "OST",
+      "t": "4K",
       "c": "meta",
-      "g": "batch",
-      "d": "Саундтрек",
-      "p": 780
+      "g": "video",
+      "d": "4K разрешение",
+      "p": 805
     },
     {
       "t": "-chinese",
@@ -230,6 +216,20 @@
       "g": "batch",
       "d": "Исключить китайские релизы",
       "p": 800
+    },
+    {
+      "t": "AV1",
+      "c": "meta",
+      "g": "video",
+      "d": "Новый ультра-сжатый кодек AV1",
+      "p": 790
+    },
+    {
+      "t": "OST",
+      "c": "meta",
+      "g": "batch",
+      "d": "Саундтрек",
+      "p": 780
     }
   ],
   "hentai": [
@@ -255,25 +255,25 @@
       "p": 970000
     },
     {
+      "t": "female:sole female",
+      "c": "female",
+      "g": "female",
+      "d": "Одна главная героиня",
+      "p": 930000
+    },
+    {
+      "t": "male:sole male",
+      "c": "male",
+      "g": "male",
+      "d": "Один главный герой",
+      "p": 910000
+    },
+    {
       "t": "language:japanese",
       "c": "language",
       "g": "lang",
       "d": "Японский оригинал (RAW)",
       "p": 900000
-    },
-    {
-      "t": "language:chinese",
-      "c": "language",
-      "g": "lang",
-      "d": "Китайский перевод",
-      "p": 850000
-    },
-    {
-      "t": "language:speechless",
-      "c": "language",
-      "g": "lang",
-      "d": "Без текста / без слов",
-      "p": 780000
     },
     {
       "t": "other:full color",
@@ -290,17 +290,213 @@
       "p": 890000
     },
     {
-      "t": "other:mosaic censorship",
-      "c": "meta",
+      "t": "parody:original",
+      "c": "parody",
+      "g": "parody",
+      "d": "Оригинальная работа (не фанфик)",
+      "p": 890000
+    },
+    {
+      "t": "female:big breasts",
+      "c": "female",
+      "g": "female",
+      "d": "Большая грудь",
+      "p": 880000
+    },
+    {
+      "t": "female:nakadashi",
+      "c": "female",
+      "g": "fetish",
+      "d": "Внутрь (камшот внутри)",
+      "p": 860000
+    },
+    {
+      "t": "language:chinese",
+      "c": "language",
       "g": "lang",
-      "d": "Мозаичная цензура",
-      "p": 720000
+      "d": "Китайский перевод",
+      "p": 850000
+    },
+    {
+      "t": "female:stockings",
+      "c": "female",
+      "g": "female",
+      "d": "Чулки",
+      "p": 850000
+    },
+    {
+      "t": "female:blowjob",
+      "c": "female",
+      "g": "fetish",
+      "d": "Минет (оральный)",
+      "p": 840000
+    },
+    {
+      "t": "female:schoolgirl uniform",
+      "c": "female",
+      "g": "female",
+      "d": "Школьная форма",
+      "p": 830000
+    },
+    {
+      "t": "female:milf",
+      "c": "female",
+      "g": "female",
+      "d": "Зрелая женщина / мама (MILF)",
+      "p": 815000
+    },
+    {
+      "t": "female:paizuri",
+      "c": "female",
+      "g": "fetish",
+      "d": "Между грудей (пайдзури)",
+      "p": 810000
+    },
+    {
+      "t": "female:pantyhose",
+      "c": "female",
+      "g": "female",
+      "d": "Колготки",
+      "p": 800000
+    },
+    {
+      "t": "parody:genshin impact",
+      "c": "parody",
+      "g": "parody",
+      "d": "Genshin Impact",
+      "p": 800000
+    },
+    {
+      "t": "female:ahegao",
+      "c": "female",
+      "g": "fetish",
+      "d": "Ахегао (экстаз на лице)",
+      "p": 795000
+    },
+    {
+      "t": "female:huge breasts",
+      "c": "female",
+      "g": "female",
+      "d": "Огромная грудь",
+      "p": 790000
+    },
+    {
+      "t": "female:defloration",
+      "c": "female",
+      "g": "fetish",
+      "d": "Лишение девственности (первый раз)",
+      "p": 790000
+    },
+    {
+      "t": "parody:blue archive",
+      "c": "parody",
+      "g": "parody",
+      "d": "Blue Archive",
+      "p": 790000
+    },
+    {
+      "t": "female:elf",
+      "c": "female",
+      "g": "female",
+      "d": "Эльфийка",
+      "p": 785000
+    },
+    {
+      "t": "parody:fate grand order",
+      "c": "parody",
+      "g": "parody",
+      "d": "Fate/Grand Order (FGO)",
+      "p": 785000
+    },
+    {
+      "t": "language:speechless",
+      "c": "language",
+      "g": "lang",
+      "d": "Без текста / без слов",
+      "p": 780000
+    },
+    {
+      "t": "female:dark skin",
+      "c": "female",
+      "g": "female",
+      "d": "Смуглая / тёмная кожа",
+      "p": 780000
+    },
+    {
+      "t": "female:femdom",
+      "c": "female",
+      "g": "fetish",
+      "d": "Доминирование девушки (Фемдом)",
+      "p": 780000
+    },
+    {
+      "t": "male:big penis",
+      "c": "male",
+      "g": "male",
+      "d": "Большой размер",
+      "p": 780000
+    },
+    {
+      "t": "female:gyaru",
+      "c": "female",
+      "g": "female",
+      "d": "Гяру (модница / блондинка)",
+      "p": 775000
+    },
+    {
+      "t": "female:netorare",
+      "c": "female",
+      "g": "fetish",
+      "d": "Измена / NTR (Нетораре)",
+      "p": 775000
+    },
+    {
+      "t": "female:maid",
+      "c": "female",
+      "g": "female",
+      "d": "Горничная (мейдочка)",
+      "p": 770000
+    },
+    {
+      "t": "parody:touhou project",
+      "c": "parody",
+      "g": "parody",
+      "d": "Touhou Project",
+      "p": 770000
+    },
+    {
+      "t": "female:kemonomimi",
+      "c": "female",
+      "g": "female",
+      "d": "Девушка со звериными ушками",
+      "p": 765000
     },
     {
       "t": "other:tankoubon",
       "c": "meta",
       "g": "lang",
       "d": "Отдельный том (танкобон)",
+      "p": 760000
+    },
+    {
+      "t": "female:small breasts",
+      "c": "female",
+      "g": "female",
+      "d": "Маленькая грудь",
+      "p": 760000
+    },
+    {
+      "t": "female:harem",
+      "c": "female",
+      "g": "fetish",
+      "d": "Гарем (много девушек)",
+      "p": 760000
+    },
+    {
+      "t": "parody:honkai star rail",
+      "c": "parody",
+      "g": "parody",
+      "d": "Honkai: Star Rail",
       "p": 760000
     },
     {
@@ -311,80 +507,31 @@
       "p": 755000
     },
     {
-      "t": "other:webtoon",
-      "c": "meta",
-      "g": "lang",
-      "d": "Вертикальный вебтун",
-      "p": 730000
-    },
-    {
-      "t": "other:multi-work series",
-      "c": "meta",
-      "g": "lang",
-      "d": "Часть длинной серии",
-      "p": 740000
-    },
-    {
-      "t": "other:ai generated",
-      "c": "meta",
-      "g": "lang",
-      "d": "Сгенерировано нейросетью (AI)",
-      "p": 600000
-    },
-    {
-      "t": "female:sole female",
+      "t": "female:glasses",
       "c": "female",
       "g": "female",
-      "d": "Одна главная героиня",
-      "p": 930000
+      "d": "В очках",
+      "p": 755000
     },
     {
-      "t": "female:big breasts",
-      "c": "female",
-      "g": "female",
-      "d": "Большая грудь",
-      "p": 880000
-    },
-    {
-      "t": "female:huge breasts",
-      "c": "female",
-      "g": "female",
-      "d": "Огромная грудь",
-      "p": 790000
-    },
-    {
-      "t": "female:small breasts",
-      "c": "female",
-      "g": "female",
-      "d": "Маленькая грудь",
-      "p": 760000
-    },
-    {
-      "t": "female:stockings",
-      "c": "female",
-      "g": "female",
-      "d": "Чулки",
-      "p": 850000
-    },
-    {
-      "t": "female:pantyhose",
-      "c": "female",
-      "g": "female",
-      "d": "Колготки",
-      "p": 800000
-    },
-    {
-      "t": "female:schoolgirl uniform",
-      "c": "female",
-      "g": "female",
-      "d": "Школьная форма",
-      "p": 830000
+      "t": "parody:zenless zone zero",
+      "c": "parody",
+      "g": "parody",
+      "d": "Zenless Zone Zero (ZZZ)",
+      "p": 755000
     },
     {
       "t": "female:swimsuit",
       "c": "female",
       "g": "female",
       "d": "Купальник",
+      "p": 750000
+    },
+    {
+      "t": "female:ffm threesome",
+      "c": "female",
+      "g": "fetish",
+      "d": "Тройничок (Ж+Ж+М)",
       "p": 750000
     },
     {
@@ -395,6 +542,34 @@
       "p": 745000
     },
     {
+      "t": "female:group",
+      "c": "female",
+      "g": "fetish",
+      "d": "Групповой",
+      "p": 745000
+    },
+    {
+      "t": "other:multi-work series",
+      "c": "meta",
+      "g": "lang",
+      "d": "Часть длинной серии",
+      "p": 740000
+    },
+    {
+      "t": "female:anal",
+      "c": "female",
+      "g": "fetish",
+      "d": "Анал",
+      "p": 740000
+    },
+    {
+      "t": "parody:azur lane",
+      "c": "parody",
+      "g": "parody",
+      "d": "Azur Lane",
+      "p": 740000
+    },
+    {
       "t": "female:lingerie",
       "c": "female",
       "g": "female",
@@ -402,88 +577,39 @@
       "p": 735000
     },
     {
-      "t": "female:maid",
-      "c": "female",
-      "g": "female",
-      "d": "Горничная (мейдочка)",
-      "p": 770000
+      "t": "other:incest",
+      "c": "meta",
+      "g": "fetish",
+      "d": "Инцест (родственники)",
+      "p": 735000
     },
     {
-      "t": "female:nurse",
-      "c": "female",
-      "g": "female",
-      "d": "Медсестра",
-      "p": 680000
+      "t": "other:webtoon",
+      "c": "meta",
+      "g": "lang",
+      "d": "Вертикальный вебтун",
+      "p": 730000
     },
     {
-      "t": "female:nun",
+      "t": "female:sister",
       "c": "female",
       "g": "female",
-      "d": "Монахиня",
-      "p": 670000
+      "d": "Сестра",
+      "p": 730000
     },
     {
-      "t": "female:miko",
+      "t": "female:cheating",
       "c": "female",
-      "g": "female",
-      "d": "Жрица храма (мико)",
-      "p": 665000
+      "g": "fetish",
+      "d": "Неверность / измена",
+      "p": 730000
     },
     {
-      "t": "female:bunny girl",
-      "c": "female",
-      "g": "female",
-      "d": "Костюм кролика",
-      "p": 715000
-    },
-    {
-      "t": "female:elf",
-      "c": "female",
-      "g": "female",
-      "d": "Эльфийка",
-      "p": 785000
-    },
-    {
-      "t": "female:dark skin",
-      "c": "female",
-      "g": "female",
-      "d": "Смуглая / тёмная кожа",
-      "p": 780000
-    },
-    {
-      "t": "female:tanlines",
-      "c": "female",
-      "g": "female",
-      "d": "Следы от загара",
-      "p": 710000
-    },
-    {
-      "t": "female:gyaru",
-      "c": "female",
-      "g": "female",
-      "d": "Гяру (модница / блондинка)",
-      "p": 775000
-    },
-    {
-      "t": "female:milf",
-      "c": "female",
-      "g": "female",
-      "d": "Зрелая женщина / мама (MILF)",
-      "p": 815000
-    },
-    {
-      "t": "female:tall girl",
-      "c": "female",
-      "g": "female",
-      "d": "Высокая девушка",
-      "p": 640000
-    },
-    {
-      "t": "female:kemonomimi",
-      "c": "female",
-      "g": "female",
-      "d": "Девушка со звериными ушками",
-      "p": 765000
+      "t": "parody:kantai collection",
+      "c": "parody",
+      "g": "parody",
+      "d": "KanColle (Флотская коллекция)",
+      "p": 730000
     },
     {
       "t": "female:catgirl",
@@ -493,11 +619,25 @@
       "p": 725000
     },
     {
-      "t": "female:fox girl",
+      "t": "female:x-ray",
       "c": "female",
-      "g": "female",
-      "d": "Девушка-лисица (кицунэ)",
-      "p": 705000
+      "g": "fetish",
+      "d": "Вид в разрезе (X-Ray)",
+      "p": 725000
+    },
+    {
+      "t": "parody:goddess of victory nikke",
+      "c": "parody",
+      "g": "parody",
+      "d": "NIKKE",
+      "p": 725000
+    },
+    {
+      "t": "other:mosaic censorship",
+      "c": "meta",
+      "g": "lang",
+      "d": "Мозаичная цензура",
+      "p": 720000
     },
     {
       "t": "female:demon girl",
@@ -507,18 +647,81 @@
       "p": 720000
     },
     {
-      "t": "female:monster girl",
+      "t": "female:yuri",
       "c": "female",
-      "g": "female",
-      "d": "Девушка-монстр",
-      "p": 695000
+      "g": "fetish",
+      "d": "Юри (девушка с девушкой)",
+      "p": 720000
     },
     {
-      "t": "female:glasses",
+      "t": "parody:sousou no frieren",
+      "c": "parody",
+      "g": "parody",
+      "d": "Провожающая в последний путь Фрирен",
+      "p": 720000
+    },
+    {
+      "t": "female:bunny girl",
       "c": "female",
       "g": "female",
-      "d": "В очках",
-      "p": 755000
+      "d": "Костюм кролика",
+      "p": 715000
+    },
+    {
+      "t": "female:impregnation",
+      "c": "female",
+      "g": "fetish",
+      "d": "Оплодотворение",
+      "p": 715000
+    },
+    {
+      "t": "parody:hololive",
+      "c": "parody",
+      "g": "parody",
+      "d": "Hololive (Витуберы)",
+      "p": 715000
+    },
+    {
+      "t": "female:tanlines",
+      "c": "female",
+      "g": "female",
+      "d": "Следы от загара",
+      "p": 710000
+    },
+    {
+      "t": "female:mother",
+      "c": "female",
+      "g": "female",
+      "d": "Мать",
+      "p": 710000
+    },
+    {
+      "t": "female:handjob",
+      "c": "female",
+      "g": "fetish",
+      "d": "Работа руками",
+      "p": 710000
+    },
+    {
+      "t": "parody:naruto",
+      "c": "parody",
+      "g": "parody",
+      "d": "Наруто",
+      "p": 710000
+    },
+    {
+      "t": "female:fox girl",
+      "c": "female",
+      "g": "female",
+      "d": "Девушка-лисица (кицунэ)",
+      "p": 705000
+    },
+    {
+      "t": "parody:one piece",
+      "c": "parody",
+      "g": "parody",
+      "d": "Ван-Пис",
+      "p": 705000
     },
     {
       "t": "female:twintails",
@@ -528,10 +731,31 @@
       "p": 700000
     },
     {
+      "t": "female:monster girl",
+      "c": "female",
+      "g": "female",
+      "d": "Девушка-монстр",
+      "p": 695000
+    },
+    {
       "t": "female:ponytail",
       "c": "female",
       "g": "female",
       "d": "Конский хвост",
+      "p": 690000
+    },
+    {
+      "t": "female:bondage",
+      "c": "female",
+      "g": "fetish",
+      "d": "Связывание (бондаж)",
+      "p": 690000
+    },
+    {
+      "t": "parody:chainsaw man",
+      "c": "parody",
+      "g": "parody",
+      "d": "Человек-бензопила",
       "p": 690000
     },
     {
@@ -542,102 +766,18 @@
       "p": 685000
     },
     {
-      "t": "female:sister",
+      "t": "female:mind break",
+      "c": "female",
+      "g": "fetish",
+      "d": "Слом рассудка (Mind Break)",
+      "p": 685000
+    },
+    {
+      "t": "female:nurse",
       "c": "female",
       "g": "female",
-      "d": "Сестра",
-      "p": 730000
-    },
-    {
-      "t": "female:mother",
-      "c": "female",
-      "g": "female",
-      "d": "Мать",
-      "p": 710000
-    },
-    {
-      "t": "female:futanari",
-      "c": "female",
-      "g": "female",
-      "d": "Футанари",
-      "p": 660000
-    },
-    {
-      "t": "female:nakadashi",
-      "c": "female",
-      "g": "fetish",
-      "d": "Внутрь (камшот внутри)",
-      "p": 860000
-    },
-    {
-      "t": "female:blowjob",
-      "c": "female",
-      "g": "fetish",
-      "d": "Минет (оральный)",
-      "p": 840000
-    },
-    {
-      "t": "female:paizuri",
-      "c": "female",
-      "g": "fetish",
-      "d": "Между грудей (пайдзури)",
-      "p": 810000
-    },
-    {
-      "t": "female:anal",
-      "c": "female",
-      "g": "fetish",
-      "d": "Анал",
-      "p": 740000
-    },
-    {
-      "t": "female:ahegao",
-      "c": "female",
-      "g": "fetish",
-      "d": "Ахегао (экстаз на лице)",
-      "p": 795000
-    },
-    {
-      "t": "female:defloration",
-      "c": "female",
-      "g": "fetish",
-      "d": "Лишение девственности (первый раз)",
-      "p": 790000
-    },
-    {
-      "t": "female:femdom",
-      "c": "female",
-      "g": "fetish",
-      "d": "Доминирование девушки (Фемдом)",
-      "p": 780000
-    },
-    {
-      "t": "female:netorare",
-      "c": "female",
-      "g": "fetish",
-      "d": "Измена / NTR (Нетораре)",
-      "p": 775000
-    },
-    {
-      "t": "female:cheating",
-      "c": "female",
-      "g": "fetish",
-      "d": "Неверность / измена",
-      "p": 730000
-    },
-    {
-      "t": "female:harem",
-      "c": "female",
-      "g": "fetish",
-      "d": "Гарем (много девушек)",
-      "p": 760000
-    },
-    {
-      "t": "female:ffm threesome",
-      "c": "female",
-      "g": "fetish",
-      "d": "Тройничок (Ж+Ж+М)",
-      "p": 750000
+      "d": "Медсестра",
+      "p": 680000
     },
     {
       "t": "female:mmf threesome",
@@ -647,25 +787,25 @@
       "p": 680000
     },
     {
-      "t": "female:group",
+      "t": "female:mind control",
       "c": "female",
       "g": "fetish",
-      "d": "Групповой",
-      "p": 745000
+      "d": "Гипноз / контроль разума",
+      "p": 680000
     },
     {
-      "t": "female:yuri",
-      "c": "female",
-      "g": "fetish",
-      "d": "Юри (девушка с девушкой)",
-      "p": 720000
+      "t": "male:dilf",
+      "c": "male",
+      "g": "male",
+      "d": "Зрелый мужчина / дядя",
+      "p": 680000
     },
     {
-      "t": "female:handjob",
-      "c": "female",
-      "g": "fetish",
-      "d": "Работа руками",
-      "p": 710000
+      "t": "parody:spy x family",
+      "c": "parody",
+      "g": "parody",
+      "d": "Семья шпиона",
+      "p": 680000
     },
     {
       "t": "female:footjob",
@@ -675,38 +815,52 @@
       "p": 675000
     },
     {
-      "t": "female:bondage",
+      "t": "female:nun",
       "c": "female",
-      "g": "fetish",
-      "d": "Связывание (бондаж)",
-      "p": 690000
+      "g": "female",
+      "d": "Монахиня",
+      "p": 670000
     },
     {
-      "t": "female:collar",
-      "c": "female",
-      "g": "fetish",
-      "d": "Ошейник",
-      "p": 650000
+      "t": "male:dark skin",
+      "c": "male",
+      "g": "male",
+      "d": "Темнокожий мужчина",
+      "p": 670000
     },
     {
-      "t": "female:mind break",
-      "c": "female",
-      "g": "fetish",
-      "d": "Слом рассудка (Mind Break)",
-      "p": 685000
+      "t": "parody:bleach",
+      "c": "parody",
+      "g": "parody",
+      "d": "Блич",
+      "p": 670000
     },
     {
-      "t": "female:mind control",
+      "t": "female:miko",
       "c": "female",
-      "g": "fetish",
-      "d": "Гипноз / контроль разума",
-      "p": 680000
+      "g": "female",
+      "d": "Жрица храма (мико)",
+      "p": 665000
+    },
+    {
+      "t": "female:futanari",
+      "c": "female",
+      "g": "female",
+      "d": "Футанари",
+      "p": 660000
     },
     {
       "t": "female:corruption",
       "c": "female",
       "g": "fetish",
       "d": "Развращение / падение",
+      "p": 660000
+    },
+    {
+      "t": "male:muscle",
+      "c": "male",
+      "g": "male",
+      "d": "Мускулистый мужчина",
       "p": 660000
     },
     {
@@ -717,53 +871,39 @@
       "p": 655000
     },
     {
-      "t": "female:pregnant",
-      "c": "female",
-      "g": "fetish",
-      "d": "Беременность",
-      "p": 630000
-    },
-    {
-      "t": "female:impregnation",
-      "c": "female",
-      "g": "fetish",
-      "d": "Оплодотворение",
-      "p": 715000
-    },
-    {
-      "t": "female:x-ray",
-      "c": "female",
-      "g": "fetish",
-      "d": "Вид в разрезе (X-Ray)",
-      "p": 725000
-    },
-    {
-      "t": "other:incest",
-      "c": "meta",
-      "g": "fetish",
-      "d": "Инцест (родственники)",
-      "p": 735000
-    },
-    {
-      "t": "male:sole male",
+      "t": "male:yaoi",
       "c": "male",
       "g": "male",
-      "d": "Один главный герой",
-      "p": 910000
+      "d": "Яой (М+М)",
+      "p": 655000
     },
     {
-      "t": "male:big penis",
-      "c": "male",
-      "g": "male",
-      "d": "Большой размер",
-      "p": 780000
+      "t": "female:collar",
+      "c": "female",
+      "g": "fetish",
+      "d": "Ошейник",
+      "p": 650000
     },
     {
-      "t": "male:dilf",
+      "t": "male:bbm",
       "c": "male",
       "g": "male",
-      "d": "Зрелый мужчина / дядя",
-      "p": 680000
+      "d": "Толстяк (BBM / Ugly Bastard)",
+      "p": 650000
+    },
+    {
+      "t": "male:crossdressing",
+      "c": "male",
+      "g": "male",
+      "d": "Трап / переодевание",
+      "p": 645000
+    },
+    {
+      "t": "female:tall girl",
+      "c": "female",
+      "g": "female",
+      "d": "Высокая девушка",
+      "p": 640000
     },
     {
       "t": "male:glasses",
@@ -773,25 +913,18 @@
       "p": 640000
     },
     {
-      "t": "male:muscle",
-      "c": "male",
-      "g": "male",
-      "d": "Мускулистый мужчина",
-      "p": 660000
+      "t": "female:pregnant",
+      "c": "female",
+      "g": "fetish",
+      "d": "Беременность",
+      "p": 630000
     },
     {
-      "t": "male:dark skin",
+      "t": "male:tentacles",
       "c": "male",
       "g": "male",
-      "d": "Темнокожий мужчина",
-      "p": 670000
-    },
-    {
-      "t": "male:bbm",
-      "c": "male",
-      "g": "male",
-      "d": "Толстяк (BBM / Ugly Bastard)",
-      "p": 650000
+      "d": "Тентакли (щупальца)",
+      "p": 630000
     },
     {
       "t": "male:monster",
@@ -815,144 +948,11 @@
       "p": 605000
     },
     {
-      "t": "male:tentacles",
-      "c": "male",
-      "g": "male",
-      "d": "Тентакли (щупальца)",
-      "p": 630000
-    },
-    {
-      "t": "male:crossdressing",
-      "c": "male",
-      "g": "male",
-      "d": "Трап / переодевание",
-      "p": 645000
-    },
-    {
-      "t": "male:yaoi",
-      "c": "male",
-      "g": "male",
-      "d": "Яой (М+М)",
-      "p": 655000
-    },
-    {
-      "t": "parody:original",
-      "c": "parody",
-      "g": "parody",
-      "d": "Оригинальная работа (не фанфик)",
-      "p": 890000
-    },
-    {
-      "t": "parody:genshin impact",
-      "c": "parody",
-      "g": "parody",
-      "d": "Genshin Impact",
-      "p": 800000
-    },
-    {
-      "t": "parody:blue archive",
-      "c": "parody",
-      "g": "parody",
-      "d": "Blue Archive",
-      "p": 790000
-    },
-    {
-      "t": "parody:fate grand order",
-      "c": "parody",
-      "g": "parody",
-      "d": "Fate/Grand Order (FGO)",
-      "p": 785000
-    },
-    {
-      "t": "parody:honkai star rail",
-      "c": "parody",
-      "g": "parody",
-      "d": "Honkai: Star Rail",
-      "p": 760000
-    },
-    {
-      "t": "parody:zenless zone zero",
-      "c": "parody",
-      "g": "parody",
-      "d": "Zenless Zone Zero (ZZZ)",
-      "p": 755000
-    },
-    {
-      "t": "parody:touhou project",
-      "c": "parody",
-      "g": "parody",
-      "d": "Touhou Project",
-      "p": 770000
-    },
-    {
-      "t": "parody:azur lane",
-      "c": "parody",
-      "g": "parody",
-      "d": "Azur Lane",
-      "p": 740000
-    },
-    {
-      "t": "parody:kantai collection",
-      "c": "parody",
-      "g": "parody",
-      "d": "KanColle (Флотская коллекция)",
-      "p": 730000
-    },
-    {
-      "t": "parody:goddess of victory nikke",
-      "c": "parody",
-      "g": "parody",
-      "d": "NIKKE",
-      "p": 725000
-    },
-    {
-      "t": "parody:sousou no frieren",
-      "c": "parody",
-      "g": "parody",
-      "d": "Провожающая в последний путь Фрирен",
-      "p": 720000
-    },
-    {
-      "t": "parody:chainsaw man",
-      "c": "parody",
-      "g": "parody",
-      "d": "Человек-бензопила",
-      "p": 690000
-    },
-    {
-      "t": "parody:spy x family",
-      "c": "parody",
-      "g": "parody",
-      "d": "Семья шпиона",
-      "p": 680000
-    },
-    {
-      "t": "parody:naruto",
-      "c": "parody",
-      "g": "parody",
-      "d": "Наруто",
-      "p": 710000
-    },
-    {
-      "t": "parody:one piece",
-      "c": "parody",
-      "g": "parody",
-      "d": "Ван-Пис",
-      "p": 705000
-    },
-    {
-      "t": "parody:bleach",
-      "c": "parody",
-      "g": "parody",
-      "d": "Блич",
-      "p": 670000
-    },
-    {
-      "t": "parody:hololive",
-      "c": "parody",
-      "g": "parody",
-      "d": "Hololive (Витуберы)",
-      "p": 715000
+      "t": "other:ai generated",
+      "c": "meta",
+      "g": "lang",
+      "d": "Сгенерировано нейросетью (AI)",
+      "p": 600000
     }
   ],
   "booru": [
@@ -971,25 +971,11 @@
       "p": 4200000
     },
     {
-      "t": "2girls",
-      "c": "general",
-      "g": "char",
-      "d": "Две девушки",
-      "p": 1150000
-    },
-    {
-      "t": "multiple_girls",
-      "c": "general",
-      "g": "char",
-      "d": "Несколько девушек",
-      "p": 1000000
-    },
-    {
-      "t": "1boy",
-      "c": "general",
-      "g": "char",
-      "d": "Один парень",
-      "p": 1400000
+      "t": "highres",
+      "c": "meta",
+      "g": "meta",
+      "d": "Высокое разрешение (HD)",
+      "p": 3900000
     },
     {
       "t": "long_hair",
@@ -999,116 +985,11 @@
       "p": 3800000
     },
     {
-      "t": "short_hair",
+      "t": "breasts",
       "c": "general",
       "g": "char",
-      "d": "Короткие волосы",
-      "p": 2600000
-    },
-    {
-      "t": "blonde_hair",
-      "c": "general",
-      "g": "char",
-      "d": "Блондинка",
-      "p": 2300000
-    },
-    {
-      "t": "black_hair",
-      "c": "general",
-      "g": "char",
-      "d": "Чёрные волосы",
-      "p": 2250000
-    },
-    {
-      "t": "brown_hair",
-      "c": "general",
-      "g": "char",
-      "d": "Каштановые волосы",
-      "p": 2000000
-    },
-    {
-      "t": "white_hair",
-      "c": "general",
-      "g": "char",
-      "d": "Белые волосы",
-      "p": 1750000
-    },
-    {
-      "t": "silver_hair",
-      "c": "general",
-      "g": "char",
-      "d": "Серебристые волосы",
-      "p": 1400000
-    },
-    {
-      "t": "pink_hair",
-      "c": "general",
-      "g": "char",
-      "d": "Розовые волосы",
-      "p": 1350000
-    },
-    {
-      "t": "blue_hair",
-      "c": "general",
-      "g": "char",
-      "d": "Синие / голубые волосы",
-      "p": 1300000
-    },
-    {
-      "t": "red_hair",
-      "c": "general",
-      "g": "char",
-      "d": "Рыжие / красные волосы",
-      "p": 1100000
-    },
-    {
-      "t": "twintails",
-      "c": "general",
-      "g": "char",
-      "d": "Два хвостика",
-      "p": 1500000
-    },
-    {
-      "t": "ponytail",
-      "c": "general",
-      "g": "char",
-      "d": "Конский хвост",
-      "p": 1450000
-    },
-    {
-      "t": "blue_eyes",
-      "c": "general",
-      "g": "char",
-      "d": "Голубые глаза",
-      "p": 2200000
-    },
-    {
-      "t": "red_eyes",
-      "c": "general",
-      "g": "char",
-      "d": "Красные глаза",
-      "p": 2100000
-    },
-    {
-      "t": "green_eyes",
-      "c": "general",
-      "g": "char",
-      "d": "Зелёные глаза",
-      "p": 1600000
-    },
-    {
-      "t": "yellow_eyes",
-      "c": "general",
-      "g": "char",
-      "d": "Жёлтые / золотые глаза",
-      "p": 1500000
-    },
-    {
-      "t": "purple_eyes",
-      "c": "general",
-      "g": "char",
-      "d": "Фиолетовые глаза",
-      "p": 1450000
+      "d": "Грудь",
+      "p": 3500000
     },
     {
       "t": "looking_at_viewer",
@@ -1132,18 +1013,25 @@
       "p": 2800000
     },
     {
+      "t": "absurdres",
+      "c": "meta",
+      "g": "meta",
+      "d": "Сверхвысокое разрешение (4K+)",
+      "p": 2700000
+    },
+    {
+      "t": "short_hair",
+      "c": "general",
+      "g": "char",
+      "d": "Короткие волосы",
+      "p": 2600000
+    },
+    {
       "t": "open_mouth",
       "c": "general",
       "g": "char",
       "d": "Приоткрытый рот",
       "p": 2500000
-    },
-    {
-      "t": "breasts",
-      "c": "general",
-      "g": "char",
-      "d": "Грудь",
-      "p": 3500000
     },
     {
       "t": "large_breasts",
@@ -1153,74 +1041,46 @@
       "p": 2400000
     },
     {
+      "t": "blonde_hair",
+      "c": "general",
+      "g": "char",
+      "d": "Блондинка",
+      "p": 2300000
+    },
+    {
+      "t": "black_hair",
+      "c": "general",
+      "g": "char",
+      "d": "Чёрные волосы",
+      "p": 2250000
+    },
+    {
+      "t": "blue_eyes",
+      "c": "general",
+      "g": "char",
+      "d": "Голубые глаза",
+      "p": 2200000
+    },
+    {
+      "t": "red_eyes",
+      "c": "general",
+      "g": "char",
+      "d": "Красные глаза",
+      "p": 2100000
+    },
+    {
+      "t": "brown_hair",
+      "c": "general",
+      "g": "char",
+      "d": "Каштановые волосы",
+      "p": 2000000
+    },
+    {
       "t": "medium_breasts",
       "c": "general",
       "g": "char",
       "d": "Средняя грудь",
       "p": 1800000
-    },
-    {
-      "t": "small_breasts",
-      "c": "general",
-      "g": "char",
-      "d": "Маленькая грудь",
-      "p": 1400000
-    },
-    {
-      "t": "animal_ears",
-      "c": "general",
-      "g": "char",
-      "d": "Звериные ушки",
-      "p": 1250000
-    },
-    {
-      "t": "cat_ears",
-      "c": "general",
-      "g": "char",
-      "d": "Кошачьи ушки",
-      "p": 1100000
-    },
-    {
-      "t": "fox_ears",
-      "c": "general",
-      "g": "char",
-      "d": "Лисьи ушки",
-      "p": 750000
-    },
-    {
-      "t": "elf",
-      "c": "general",
-      "g": "char",
-      "d": "Эльфийка (острые уши)",
-      "p": 650000
-    },
-    {
-      "t": "tail",
-      "c": "general",
-      "g": "char",
-      "d": "Хвост",
-      "p": 1050000
-    },
-    {
-      "t": "wings",
-      "c": "general",
-      "g": "char",
-      "d": "Крылья",
-      "p": 900000
-    },
-    {
-      "t": "horns",
-      "c": "general",
-      "g": "char",
-      "d": "Рожки",
-      "p": 850000
-    },
-    {
-      "t": "dark_skin",
-      "c": "general",
-      "g": "char",
-      "d": "Смуглая / тёмная кожа",
-      "p": 820000
     },
     {
       "t": "thighhighs",
@@ -1230,11 +1090,11 @@
       "p": 1800000
     },
     {
-      "t": "pantyhose",
+      "t": "white_hair",
       "c": "general",
-      "g": "attire",
-      "d": "Колготки",
-      "p": 950000
+      "g": "char",
+      "d": "Белые волосы",
+      "p": 1750000
     },
     {
       "t": "skirt",
@@ -1251,95 +1111,11 @@
       "p": 1650000
     },
     {
-      "t": "school_uniform",
+      "t": "green_eyes",
       "c": "general",
-      "g": "attire",
-      "d": "Школьная форма",
-      "p": 1550000
-    },
-    {
-      "t": "serafuku",
-      "c": "general",
-      "g": "attire",
-      "d": "Матроска (японская форма)",
-      "p": 980000
-    },
-    {
-      "t": "swimsuit",
-      "c": "general",
-      "g": "attire",
-      "d": "Купальник",
-      "p": 1350000
-    },
-    {
-      "t": "bikini",
-      "c": "general",
-      "g": "attire",
-      "d": "Бикини",
-      "p": 1300000
-    },
-    {
-      "t": "maid",
-      "c": "general",
-      "g": "attire",
-      "d": "Костюм горничной",
-      "p": 820000
-    },
-    {
-      "t": "glasses",
-      "c": "general",
-      "g": "attire",
-      "d": "Очки",
-      "p": 980000
-    },
-    {
-      "t": "gloves",
-      "c": "general",
-      "g": "attire",
-      "d": "Перчатки",
-      "p": 1400000
-    },
-    {
-      "t": "panties",
-      "c": "general",
-      "g": "attire",
-      "d": "Трусики",
-      "p": 1120000
-    },
-    {
-      "t": "bra",
-      "c": "general",
-      "g": "attire",
-      "d": "Бюстгальтер",
-      "p": 860000
-    },
-    {
-      "t": "lingerie",
-      "c": "general",
-      "g": "attire",
-      "d": "Нижнее бельё",
-      "p": 740000
-    },
-    {
-      "t": "nude",
-      "c": "general",
-      "g": "attire",
-      "d": "Обнажённая (Nude)",
-      "p": 1100000
-    },
-    {
-      "t": "nipples",
-      "c": "general",
-      "g": "attire",
-      "d": "Соски",
-      "p": 1050000
-    },
-    {
-      "t": "ass",
-      "c": "general",
-      "g": "attire",
-      "d": "Вид сзади / ягодицы",
-      "p": 990000
+      "g": "char",
+      "d": "Зелёные глаза",
+      "p": 1600000
     },
     {
       "t": "original",
@@ -1349,11 +1125,249 @@
       "p": 1600000
     },
     {
+      "t": "school_uniform",
+      "c": "general",
+      "g": "attire",
+      "d": "Школьная форма",
+      "p": 1550000
+    },
+    {
+      "t": "twintails",
+      "c": "general",
+      "g": "char",
+      "d": "Два хвостика",
+      "p": 1500000
+    },
+    {
+      "t": "yellow_eyes",
+      "c": "general",
+      "g": "char",
+      "d": "Жёлтые / золотые глаза",
+      "p": 1500000
+    },
+    {
+      "t": "ponytail",
+      "c": "general",
+      "g": "char",
+      "d": "Конский хвост",
+      "p": 1450000
+    },
+    {
+      "t": "purple_eyes",
+      "c": "general",
+      "g": "char",
+      "d": "Фиолетовые глаза",
+      "p": 1450000
+    },
+    {
+      "t": "1boy",
+      "c": "general",
+      "g": "char",
+      "d": "Один парень",
+      "p": 1400000
+    },
+    {
+      "t": "silver_hair",
+      "c": "general",
+      "g": "char",
+      "d": "Серебристые волосы",
+      "p": 1400000
+    },
+    {
+      "t": "small_breasts",
+      "c": "general",
+      "g": "char",
+      "d": "Маленькая грудь",
+      "p": 1400000
+    },
+    {
+      "t": "gloves",
+      "c": "general",
+      "g": "attire",
+      "d": "Перчатки",
+      "p": 1400000
+    },
+    {
+      "t": "pink_hair",
+      "c": "general",
+      "g": "char",
+      "d": "Розовые волосы",
+      "p": 1350000
+    },
+    {
+      "t": "swimsuit",
+      "c": "general",
+      "g": "attire",
+      "d": "Купальник",
+      "p": 1350000
+    },
+    {
+      "t": "blue_hair",
+      "c": "general",
+      "g": "char",
+      "d": "Синие / голубые волосы",
+      "p": 1300000
+    },
+    {
+      "t": "bikini",
+      "c": "general",
+      "g": "attire",
+      "d": "Бикини",
+      "p": 1300000
+    },
+    {
+      "t": "animal_ears",
+      "c": "general",
+      "g": "char",
+      "d": "Звериные ушки",
+      "p": 1250000
+    },
+    {
+      "t": "monochrome",
+      "c": "meta",
+      "g": "meta",
+      "d": "Чёрно-белое",
+      "p": 1200000
+    },
+    {
+      "t": "2girls",
+      "c": "general",
+      "g": "char",
+      "d": "Две девушки",
+      "p": 1150000
+    },
+    {
+      "t": "panties",
+      "c": "general",
+      "g": "attire",
+      "d": "Трусики",
+      "p": 1120000
+    },
+    {
+      "t": "red_hair",
+      "c": "general",
+      "g": "char",
+      "d": "Рыжие / красные волосы",
+      "p": 1100000
+    },
+    {
+      "t": "cat_ears",
+      "c": "general",
+      "g": "char",
+      "d": "Кошачьи ушки",
+      "p": 1100000
+    },
+    {
+      "t": "nude",
+      "c": "general",
+      "g": "attire",
+      "d": "Обнажённая (Nude)",
+      "p": 1100000
+    },
+    {
+      "t": "tail",
+      "c": "general",
+      "g": "char",
+      "d": "Хвост",
+      "p": 1050000
+    },
+    {
+      "t": "nipples",
+      "c": "general",
+      "g": "attire",
+      "d": "Соски",
+      "p": 1050000
+    },
+    {
+      "t": "multiple_girls",
+      "c": "general",
+      "g": "char",
+      "d": "Несколько девушек",
+      "p": 1000000
+    },
+    {
+      "t": "ass",
+      "c": "general",
+      "g": "attire",
+      "d": "Вид сзади / ягодицы",
+      "p": 990000
+    },
+    {
+      "t": "serafuku",
+      "c": "general",
+      "g": "attire",
+      "d": "Матроска (японская форма)",
+      "p": 980000
+    },
+    {
+      "t": "glasses",
+      "c": "general",
+      "g": "attire",
+      "d": "Очки",
+      "p": 980000
+    },
+    {
+      "t": "pantyhose",
+      "c": "general",
+      "g": "attire",
+      "d": "Колготки",
+      "p": 950000
+    },
+    {
       "t": "touhou",
       "c": "copyright",
       "g": "copy",
       "d": "Touhou Project",
       "p": 950000
+    },
+    {
+      "t": "wings",
+      "c": "general",
+      "g": "char",
+      "d": "Крылья",
+      "p": 900000
+    },
+    {
+      "t": "comic",
+      "c": "meta",
+      "g": "meta",
+      "d": "Комикс / манга-стрип",
+      "p": 900000
+    },
+    {
+      "t": "uncensored",
+      "c": "meta",
+      "g": "meta",
+      "d": "Без цензуры",
+      "p": 880000
+    },
+    {
+      "t": "bra",
+      "c": "general",
+      "g": "attire",
+      "d": "Бюстгальтер",
+      "p": 860000
+    },
+    {
+      "t": "horns",
+      "c": "general",
+      "g": "char",
+      "d": "Рожки",
+      "p": 850000
+    },
+    {
+      "t": "dark_skin",
+      "c": "general",
+      "g": "char",
+      "d": "Смуглая / тёмная кожа",
+      "p": 820000
+    },
+    {
+      "t": "maid",
+      "c": "general",
+      "g": "attire",
+      "d": "Костюм горничной",
+      "p": 820000
     },
     {
       "t": "fate/grand_order",
@@ -1370,11 +1384,39 @@
       "p": 800000
     },
     {
+      "t": "translated",
+      "c": "meta",
+      "g": "meta",
+      "d": "С переводом",
+      "p": 800000
+    },
+    {
       "t": "blue_archive",
       "c": "copyright",
       "g": "copy",
       "d": "Blue Archive",
       "p": 780000
+    },
+    {
+      "t": "fox_ears",
+      "c": "general",
+      "g": "char",
+      "d": "Лисьи ушки",
+      "p": 750000
+    },
+    {
+      "t": "order:score",
+      "c": "meta",
+      "g": "meta",
+      "d": "Сортировка по лучшему рейтингу",
+      "p": 750000
+    },
+    {
+      "t": "lingerie",
+      "c": "general",
+      "g": "attire",
+      "d": "Нижнее бельё",
+      "p": 740000
     },
     {
       "t": "hololive",
@@ -1398,10 +1440,31 @@
       "p": 700000
     },
     {
+      "t": "order:favcount",
+      "c": "meta",
+      "g": "meta",
+      "d": "Сортировка по числу избранного",
+      "p": 700000
+    },
+    {
+      "t": "elf",
+      "c": "general",
+      "g": "char",
+      "d": "Эльфийка (острые уши)",
+      "p": 650000
+    },
+    {
       "t": "honkai:_star_rail",
       "c": "copyright",
       "g": "copy",
       "d": "Honkai: Star Rail",
+      "p": 650000
+    },
+    {
+      "t": "rating:general",
+      "c": "meta",
+      "g": "meta",
+      "d": "Безопасный контент (SFW)",
       "p": 650000
     },
     {
@@ -1412,10 +1475,24 @@
       "p": 620000
     },
     {
-      "t": "frieren_no_sousou",
+      "t": "rating:sensitive",
+      "c": "meta",
+      "g": "meta",
+      "d": "Лёгкая эротика (Ecchi)",
+      "p": 600000
+    },
+    {
+      "t": "sousou_no_frieren",
       "c": "copyright",
       "g": "copy",
       "d": "Фрирен (Sousou no Frieren)",
+      "p": 580000
+    },
+    {
+      "t": "rating:explicit",
+      "c": "meta",
+      "g": "meta",
+      "d": "Откровенный контент (18+ NSFW)",
       "p": 580000
     },
     {
@@ -1424,83 +1501,6 @@
       "g": "copy",
       "d": "NIKKE",
       "p": 560000
-    },
-    {
-      "t": "highres",
-      "c": "meta",
-      "g": "meta",
-      "d": "Высокое разрешение (HD)",
-      "p": 3900000
-    },
-    {
-      "t": "absurdres",
-      "c": "meta",
-      "g": "meta",
-      "d": "Сверхвысокое разрешение (4K+)",
-      "p": 2700000
-    },
-    {
-      "t": "uncensored",
-      "c": "meta",
-      "g": "meta",
-      "d": "Без цензуры",
-      "p": 880000
-    },
-    {
-      "t": "monochrome",
-      "c": "meta",
-      "g": "meta",
-      "d": "Чёрно-белое",
-      "p": 1200000
-    },
-    {
-      "t": "comic",
-      "c": "meta",
-      "g": "meta",
-      "d": "Комикс / манга-стрип",
-      "p": 900000
-    },
-    {
-      "t": "translated",
-      "c": "meta",
-      "g": "meta",
-      "d": "С переводом",
-      "p": 800000
-    },
-    {
-      "t": "order:score",
-      "c": "meta",
-      "g": "meta",
-      "d": "Сортировка по лучшему рейтингу",
-      "p": 750000
-    },
-    {
-      "t": "order:favcount",
-      "c": "meta",
-      "g": "meta",
-      "d": "Сортировка по числу избранного",
-      "p": 700000
-    },
-    {
-      "t": "rating:general",
-      "c": "meta",
-      "g": "meta",
-      "d": "Безопасный контент (SFW)",
-      "p": 650000
-    },
-    {
-      "t": "rating:sensitive",
-      "c": "meta",
-      "g": "meta",
-      "d": "Лёгкая эротика (Ecchi)",
-      "p": 600000
-    },
-    {
-      "t": "rating:explicit",
-      "c": "meta",
-      "g": "meta",
-      "d": "Откровенный контент (18+ NSFW)",
-      "p": 580000
     },
     {
       "t": "-animated",

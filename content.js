@@ -4,6 +4,7 @@
 
   const S = window.SmartSearchShared;
   if (!S) return;
+  const I = S.ICONS;
 
   let state = {
     enabledDomains: S.clone(S.DEFAULT_ENABLED_DOMAINS),
@@ -20,6 +21,7 @@
     customTagDatabase: [],
     customDbLoaded: false,
     builtinTagDb: null,
+    isLoadingDb: false,
     showAllSaved: false,
     showAllRecent: false,
     showAllFrequent: false,
@@ -28,7 +30,8 @@
     draftNewFav: null,
     addingChipInline: false,
     activeTabGroup: "top",
-    pickingElement: false
+    pickingElement: false,
+    confirmClearHistUntil: 0
   };
 
   let activeInput = null;
@@ -44,6 +47,7 @@
   let toastEl = null;
   let hoveredTagText = "";
   let hoverHideTimer = null;
+  let confirmClearHistTimer = null;
   let isDropdownOpen = false;
   let isPanelSuppressed = false;
   let globalListenersAttached = false;
@@ -54,8 +58,8 @@
   let cachedTagPool = null;
   let contextInvalidated = false;
 
-  const SESSION_REC_KEY = "__ss_last_recorded_v35";
-  const SESSION_URL_KEY = "__ss_last_url_v35";
+  const SESSION_REC_KEY = "__ss_last_recorded_v36";
+  const SESSION_URL_KEY = "__ss_last_url_v36";
 
   function getCleanHostname() {
     return S.cleanHostname(location.hostname);
@@ -69,12 +73,35 @@
     return S.getSiteCategory(getProfileKey());
   }
 
-  function isNyaaSite() {
-    return getProfileKey() === "nyaa.si";
+  function isNyaaFamilySite() {
+    return S.hasNyaaSelects(getProfileKey());
+  }
+
+  function isSukebeiSite() {
+    return getProfileKey() === "sukebei.nyaa.si";
   }
 
   function isSiteEnabled() {
     return S.isDomainEnabled(location.hostname, state.enabledDomains, state.disabledDomains);
+  }
+
+  function resolveEffectiveTheme() {
+    const t = state.settings?.theme || "dark";
+    if (t === "light" || t === "dark") return t;
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  }
+
+  function applyThemeToOverlays() {
+    const theme = resolveEffectiveTheme();
+    if (dropdownEl) dropdownEl.setAttribute("data-theme", theme);
+    if (inbarShadow) {
+      const wrap = inbarShadow.querySelector(".inbar-wrap");
+      if (wrap) wrap.setAttribute("data-theme", theme);
+    }
+    if (hoverPillShadow) {
+      const wrap = hoverPillShadow.querySelector(".pill-wrap");
+      if (wrap) wrap.setAttribute("data-theme", theme);
+    }
   }
 
   function invalidateTagCaches() {
@@ -91,9 +118,7 @@
     try {
       return await chrome.storage.local.get(keys);
     } catch (err) {
-      if (isContextInvalidatedError(err)) {
-        contextInvalidated = true;
-      }
+      if (isContextInvalidatedError(err)) contextInvalidated = true;
       return null;
     }
   }
@@ -152,9 +177,9 @@
     if (res && res.settings) {
       state.settings = { ...S.DEFAULT_SETTINGS, ...res.settings };
     }
+    applyThemeToOverlays();
   }
 
-  // Quote-aware & bracket-aware query tokenizer
   function tokenizeSearchQuery(str) {
     const tokens = [];
     const s = String(str || "").trim();
@@ -180,7 +205,6 @@
 
     let res = clean;
     if (cat === "nhentai") {
-      // Preserve explicit namespaces like parody:/artist:/character:/group: with proper quoting
       const nsMatch = clean.match(/^(parody|artist|character|group):(.+)$/i);
       if (nsMatch) {
         const ns = nsMatch[1].toLowerCase();
@@ -219,11 +243,10 @@
 
   async function ensureBuiltinTagDb() {
     if (!state.builtinTagDb) {
-      try {
-        const url = chrome.runtime.getURL("data/tags_db.json");
-        const resp = await fetch(url);
-        state.builtinTagDb = await resp.json();
-      } catch (e) {
+      const res = await safeSendMessage({ type: "GET_BUILTIN_TAG_DB" });
+      if (res && res.ok && res.db) {
+        state.builtinTagDb = res.db;
+      } else {
         state.builtinTagDb = { nyaa: [], booru: [], hentai: [] };
       }
       invalidateTagCaches();
@@ -246,23 +269,25 @@
     let pool = [];
     if (cat === "nyaa") {
       pool = [...(db.nyaa || [])];
+    } else if (cat === "sukebei") {
+      const seenSk = new Set();
+      for (const item of [...(db.nyaa || []), ...(db.hentai || [])]) {
+        if (!item.t || S.isBrokenNamespaceChip(item.t)) continue;
+        const cleanT = item.t.replace(/^(female|male|other|language|parody):/i, "");
+        if (seenSk.has(cleanT.toLowerCase())) continue;
+        seenSk.add(cleanT.toLowerCase());
+        pool.push({ t: cleanT, c: item.c, g: item.g, d: item.d || "", p: item.p });
+      }
     } else if (cat === "exhentai") {
       pool = [...(db.hentai || [])];
     } else if (cat === "nhentai") {
-      const rawHentai = [...(db.hentai || [])];
       const seenNh = new Set();
-      for (const item of rawHentai) {
+      for (const item of (db.hentai || [])) {
         if (!item.t || S.isBrokenNamespaceChip(item.t)) continue;
         const cleanT = item.t.replace(/^(female|male|other|language):/i, "");
         if (seenNh.has(cleanT.toLowerCase())) continue;
         seenNh.add(cleanT.toLowerCase());
-        pool.push({
-          t: cleanT,
-          c: item.c,
-          g: item.g,
-          d: item.d || "",
-          p: item.p
-        });
+        pool.push({ t: cleanT, c: item.c, g: item.g, d: item.d || "", p: item.p });
       }
     } else if (cat === "booru") {
       pool = [...(db.booru || [])];
@@ -297,10 +322,10 @@
   function getKnownSingleTagsSet() {
     const cat = getSiteCategory();
     const set = new Set();
-    if (cat === "nyaa" || cat === "all") {
+    if (cat === "nyaa" || cat === "sukebei" || cat === "all") {
       ["1080p", "720p", "2160p", "4k", "hevc", "x265", "x264", "av1", "10bit", "batch", "complete", "bd", "bdrip", "web-dl", "webrip", "flac", "ost", "uncensored", "censored", "-chinese"].forEach(t => set.add(t));
     }
-    if (cat === "nhentai" || cat === "exhentai" || cat === "all") {
+    if (cat === "nhentai" || cat === "exhentai" || cat === "sukebei" || cat === "all") {
       ["uncensored", "censored", "russian", "english", "translated", "japanese", "chinese", "-yaoi", "-futanari", "stockings", "nakadashi", "defloration", "milf", "ahegao", "anal", "blowjob", "paizuri", "femdom", "netorare", "yuri", "yaoi"].forEach(t => set.add(t));
     }
     if (cat === "booru" || cat === "all") {
@@ -309,6 +334,7 @@
     for (const c of state.chips) set.add(c.toLowerCase());
     if (state.builtinTagDb) {
       const sections = cat === "nyaa" ? [state.builtinTagDb.nyaa]
+        : cat === "sukebei" ? [state.builtinTagDb.nyaa, state.builtinTagDb.hentai]
         : cat === "booru" ? [state.builtinTagDb.booru]
         : (cat === "nhentai" || cat === "exhentai") ? [state.builtinTagDb.hentai]
         : Object.values(state.builtinTagDb);
@@ -397,11 +423,8 @@
   }
 
   async function loadState(includeCustomDb = false) {
-    // STRICT ISOLATION: Check enabled status FIRST before reading/creating any site profile!
     const enabled = await loadEnabledStatusOnly();
-    if (!enabled) {
-      return false;
-    }
+    if (!enabled) return false;
 
     const key = getProfileKey();
     const profileStorageKey = S.getProfileStorageKey(key);
@@ -419,6 +442,7 @@
       ...(data.settings && typeof data.settings === "object" ? data.settings : {})
     };
     state.blockLayout = S.normalizeBlockLayout(data.blockLayout);
+    applyThemeToOverlays();
 
     if (includeCustomDb) {
       state.customTagDatabase = Array.isArray(data.customTagDatabase) ? data.customTagDatabase : [];
@@ -431,11 +455,9 @@
     } else if (data.siteProfiles && data.siteProfiles[key]) {
       applyProfileToState(S.sanitizeProfile(key, data.siteProfiles[key]));
     } else {
-      // Ensure profile ONLY for enabled site via background queue
       await sendProfileOp("ENSURE_PROFILE");
     }
 
-    // Seed tagStats once if empty and user has history/favorites
     if (Object.keys(state.tagStats).length === 0 && (state.history.length > 0 || state.favorites.length > 0)) {
       const entries = [];
       for (const fav of state.favorites) {
@@ -449,7 +471,6 @@
       }
     }
 
-    // One-time sync of native nhentai.net localStorage (never resurrects deleted items!)
     if (key === "nhentai.net" && !state.nhLocalStorageSynced) {
       try {
         const saved = [];
@@ -545,9 +566,7 @@
       try {
         const custom = document.querySelector(state.customSelectors[host]);
         if (custom && isElementVisible(custom)) return custom;
-      } catch (e) {
-        // Invalid saved selector must never crash extension initialization
-      }
+      } catch (e) {}
     }
     const selectors = [
       'input.search-bar[name="q"]',
@@ -583,7 +602,6 @@
         ? activeInput.getAttribute("autocomplete")
         : "__NONE__";
     }
-    // Only suppress native browser autocomplete while our panel is actively open right under the field
     const shouldSuppressNative = isDropdownOpen && !isPanelSuppressed && state.settings.panelMode !== "side";
     if (shouldSuppressNative) {
       activeInput.setAttribute("autocomplete", "off");
@@ -704,7 +722,7 @@
   }
 
   function getNyaaSelects() {
-    if (!isNyaaSite()) return { category: "0_0", filter: "0" };
+    if (!isNyaaFamilySite()) return { category: "0_0", filter: "0" };
     const catSelect = document.querySelector('select[name="c"]');
     const filterSelect = document.querySelector('select[name="f"]');
     return {
@@ -714,7 +732,7 @@
   }
 
   function applyNyaaSelects(item) {
-    if (!item || !isNyaaSite()) return;
+    if (!item || !isNyaaFamilySite()) return;
     if (item.category !== undefined && item.category !== "") {
       const catSelect = document.querySelector('select[name="c"]');
       if (catSelect) {
@@ -747,7 +765,6 @@
     const url = new URL(action, location.href);
     const fd = new FormData(form);
 
-    // Clear stale pagination params when starting a fresh search unless form itself explicitly carries a hidden field
     const hiddenNames = new Set(
       Array.from(form.querySelectorAll('input[type="hidden"][name]')).map(el => el.name)
     );
@@ -758,14 +775,12 @@
     }
 
     for (const [k, v] of fd.entries()) {
-      if (typeof v === "string") {
-        url.searchParams.set(k, v);
-      }
+      if (typeof v === "string") url.searchParams.set(k, v);
     }
     if (activeInput && activeInput.name) {
       url.searchParams.set(activeInput.name, queryText.trim());
     }
-    if (isNyaaSite()) {
+    if (isNyaaFamilySite()) {
       const currentSel = getNyaaSelects();
       const cat = itemMeta && itemMeta.category !== undefined && itemMeta.category !== "" ? itemMeta.category : currentSel.category;
       const filt = itemMeta && itemMeta.filter !== undefined && itemMeta.filter !== "" ? itemMeta.filter : currentSel.filter;
@@ -782,7 +797,6 @@
     if (newTab && form && activeInput.name) {
       try {
         const targetUrl = buildNewTabUrl(form, queryText, itemMeta);
-        // Record history without mutating the current tab's draft input or selects
         recordQueryToHistory(queryText).catch(() => {});
         closeDropdown();
         window.open(targetUrl, "_blank");
@@ -794,9 +808,7 @@
     if (itemMeta) applyNyaaSelects(itemMeta);
     try {
       await recordQueryToHistory(queryText);
-    } catch (e) {
-      // Never block form submission if extension storage/context fails
-    }
+    } catch (e) {}
     closeDropdown();
 
     if (form) {
@@ -830,17 +842,28 @@
     updateInbarButtons();
     if (isDropdownOpen) renderDropdownContent();
     if (res && res.ok) {
-      showToast(res.added ? "Добавлено в избранное ★" : "Уже в избранном ★");
+      showToast(res.added ? "Добавлено в избранное" : "Уже в избранном");
     }
   }
 
-  async function removeFavoriteByText(queryText) {
-    const clean = S.normalizeQueryText(queryText);
-    if (!clean) return;
-    await sendProfileOp("REMOVE_FAVORITE", { text: clean });
+  async function removeFavoriteWithUndo(payload) {
+    const res = await sendProfileOp("REMOVE_FAVORITE", payload);
     updateInbarButtons();
     if (isDropdownOpen) renderDropdownContent();
-    showToast("Удалено из избранного");
+    if (res && res.removed && res.removedItem) {
+      const savedItem = res.removedItem;
+      const savedIndex = res.removedIndex;
+      showToast("Удалено из избранного", {
+        duration: 5000,
+        actionLabel: "Отменить",
+        onAction: async () => {
+          await sendProfileOp("RESTORE_FAVORITE", { item: savedItem, index: savedIndex });
+          updateInbarButtons();
+          if (isDropdownOpen) renderDropdownContent();
+          showToast("Избранное восстановлено");
+        }
+      });
+    }
   }
 
   function isFavorited(queryText) {
@@ -867,7 +890,6 @@
     const formatted = formatTagForSite(chip);
     const chipTokens = tokenizeSearchQuery(formatted);
 
-    // Multi-token chip (e.g. "[SubsPlease] 1080p")
     if (chipTokens.length > 1) {
       const inputNorms = new Set(tokens.map(t => t.toLowerCase()));
       const allPresent = chipTokens.every(ct => inputNorms.has(ct.toLowerCase()));
@@ -899,7 +921,6 @@
     const formatted = formatTagForSite(chip);
     const chipTokens = tokenizeSearchQuery(formatted);
 
-    // Handle multi-token chips (e.g. "[SubsPlease] 1080p")
     if (chipTokens.length > 1) {
       const curState = getChipStateInInput(chip, activeInput.value);
       const chipTokenLowers = new Set(chipTokens.map(t => t.toLowerCase()));
@@ -969,7 +990,6 @@
     const userMatches = [];
     const seen = new Set();
 
-    // Only include user's learned tags when searching or on "top" tab (never bleed into specific category tabs!)
     if (!strictGroup) {
       const sortedStats = Object.entries(state.tagStats || {}).sort((a, b) => b[1] - a[1]);
       for (const [uTag, cnt] of sortedStats) {
@@ -989,7 +1009,6 @@
       const item = pool[i];
       const tag = item.t;
       if (!tag || S.isBrokenNamespaceChip(tag)) continue;
-      // Strict category filtering: custom tags without .g stay in "top" and search, never bleed into specific category tabs
       if (strictGroup && item.g !== groupFilter) continue;
 
       const lowerTag = tag.toLowerCase();
@@ -1020,19 +1039,53 @@
     return [...userMatches, ...prefixMatches, ...subMatches].slice(0, limit);
   }
 
-  function showToast(msg) {
+  function showToast(msg, opts = {}) {
     if (!document.body) return;
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isLight = resolveEffectiveTheme() === "light";
     if (!toastEl) {
       toastEl = document.createElement("div");
-      toastEl.style.cssText = "position:fixed;bottom:18px;right:18px;background:#18181b;color:#4ade80;border:1px solid #2ea043;padding:8px 14px;border-radius:6px;font-family:-apple-system,sans-serif;font-size:13px;font-weight:600;z-index:2147483647;box-shadow:0 6px 20px rgba(0,0,0,0.6);transition:opacity 0.2s;pointer-events:none;opacity:0;";
+      toastEl.setAttribute("role", "status");
+      toastEl.setAttribute("aria-live", "polite");
       document.body.appendChild(toastEl);
     }
-    toastEl.textContent = msg;
-    toastEl.style.opacity = "1";
+    const { vw, vx } = getVisibleViewport();
+    const maxToastW = Math.max(200, Math.round(vw - 24));
+    const isNarrowVV = window.visualViewport && window.visualViewport.width < window.innerWidth - 2;
+    const horizPos = isNarrowVV ? `left:${Math.round(vx + 12)}px;right:auto;` : `right:12px;left:auto;`;
+    const bg = isLight ? "#ffffff" : "#18181b";
+    const fg = isLight ? "#15803d" : "#4ade80";
+    const border = isLight ? "#166534" : "#1f7a34";
+    const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
+    toastEl.style.cssText = `position:fixed;bottom:16px;${horizPos}max-width:${maxToastW}px;background:${bg};color:${fg};border:1px solid ${border};padding:8px 12px;border-radius:6px;font-family:-apple-system,sans-serif;font-size:13px;font-weight:600;z-index:2147483647;box-shadow:0 6px 20px rgba(0,0,0,0.45);transition:${reduced ? "none" : "opacity 0.18s"};pointer-events:${hasAction ? "auto" : "none"};opacity:1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;box-sizing:border-box;`;
+    toastEl.textContent = "";
+
+    const msgSpan = document.createElement("span");
+    msgSpan.textContent = msg;
+    toastEl.appendChild(msgSpan);
+
+    if (hasAction) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = opts.actionLabel;
+      btn.style.cssText = `background:${isLight ? "#166534" : "#1f7a34"};color:#ffffff;border:none;border-radius:4px;padding:4px 10px;min-height:24px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;`;
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        clearTimeout(toastEl._timer);
+        toastEl.style.opacity = "0";
+        toastEl.style.pointerEvents = "none";
+        await opts.onAction();
+      });
+      toastEl.appendChild(btn);
+    }
+
     clearTimeout(toastEl._timer);
     toastEl._timer = setTimeout(() => {
-      if (toastEl) toastEl.style.opacity = "0";
-    }, 1800);
+      if (toastEl) {
+        toastEl.style.opacity = "0";
+        toastEl.style.pointerEvents = "none";
+      }
+    }, opts.duration || 2000);
   }
 
   function suppressPanel() {
@@ -1072,29 +1125,39 @@
       <style>
         .inbar-wrap {
           display: flex; align-items: center; justify-content: flex-end;
-          gap: 4px; pointer-events: auto; height: 100%; padding-right: 5px;
+          gap: 4px; pointer-events: auto; height: 100%; padding-right: 4px;
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }
         .ib-btn {
           display: inline-flex; align-items: center; justify-content: center;
-          width: 22px; height: 22px; border-radius: 50%; border: none;
-          background: rgba(82, 82, 91, 0.85); color: #e4e4e7;
-          font-size: 13px; line-height: 1; cursor: pointer; padding: 0;
+          width: 24px; height: 24px; border-radius: 50%; border: none;
+          background: rgba(63, 63, 70, 0.9); color: #f4f4f5;
+          font-size: 12px; line-height: 1; cursor: pointer; padding: 0;
           transition: background 0.12s, color 0.12s; user-select: none;
         }
-        .ib-btn:hover { background: #71717a; color: #fff; }
-        .ib-btn.clear-btn { font-size: 15px; font-weight: 600; }
-        .ib-btn.clear-btn:hover { background: #ed2553; color: #fff; }
-        .ib-btn.word-btn { border-radius: 4px; width: 24px; font-size: 12px; background: rgba(63, 63, 70, 0.85); }
-        .ib-btn.toggle-btn { background: rgba(39, 39, 42, 0.85); color: #f5b942; font-size: 12px; border: 1px solid rgba(245, 185, 66, 0.45); }
-        .ib-btn.toggle-btn.suppressed { background: rgba(237, 37, 83, 0.9); color: #fff; border-color: #ff6b8b; }
-        .ib-btn.toggle-btn:hover { background: #ed2553; color: #fff; border-color: #ff6b8b; }
+        .ib-btn:hover { background: #52525b; color: #ffffff; }
+        .ib-btn:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }
+        .ib-btn.clear-btn:hover { background: #d11a46; color: #ffffff; }
+        .ib-btn.word-btn { border-radius: 4px; width: 24px; }
+        .ib-btn.toggle-btn { background: #27272a; color: #fcd34d; border: 1px solid #8a6423; }
+        .ib-btn.toggle-btn.suppressed { background: #d11a46; color: #ffffff; border-color: #ff809b; }
+        .ib-btn.toggle-btn:hover { background: #b8143b; color: #ffffff; border-color: #ff809b; }
+        .inbar-wrap[data-theme="light"] .ib-btn {
+          background: rgba(226, 232, 240, 0.95); color: #1e293b; border: 1px solid #cbd5e1;
+        }
+        .inbar-wrap[data-theme="light"] .ib-btn:hover { background: #cbd5e1; color: #0f172a; }
+        .inbar-wrap[data-theme="light"] .ib-btn.clear-btn:hover { background: #c81440; color: #ffffff; border-color: #c81440; }
+        .inbar-wrap[data-theme="light"] .ib-btn.toggle-btn { background: #fef3c7; color: #92400e; border-color: #d97706; }
+        .inbar-wrap[data-theme="light"] .ib-btn.toggle-btn.suppressed { background: #c81440; color: #ffffff; border-color: #a60f35; }
         .hidden { display: none !important; }
+        @media (prefers-reduced-motion: reduce) {
+          .ib-btn { transition: none !important; }
+        }
       </style>
-      <div class="inbar-wrap">
-        <button type="button" class="ib-btn word-btn hidden" id="ib-del-word" title="Стереть последнее слово / тег (⌫)">⌫</button>
-        <button type="button" class="ib-btn clear-btn hidden" id="ib-clear" title="Очистить всю строку (×)">×</button>
-        <button type="button" class="ib-btn toggle-btn hidden" id="ib-toggle-panel" title="Показать / скрыть панель Smart Search (Alt+S)">★</button>
+      <div class="inbar-wrap" data-theme="${resolveEffectiveTheme()}">
+        <button type="button" class="ib-btn word-btn hidden" id="ib-del-word" aria-label="Стереть последнее слово или тег" title="Стереть последнее слово / тег (⌫)">${I.backspace(13)}</button>
+        <button type="button" class="ib-btn clear-btn hidden" id="ib-clear" aria-label="Очистить всю строку поиска" title="Очистить всю строку (×)">${I.close(13)}</button>
+        <button type="button" class="ib-btn toggle-btn hidden" id="ib-toggle-panel" aria-label="Показать или скрыть панель Smart Search (Alt+S)" title="Показать / скрыть панель Smart Search (Alt+S)">${I.starFilled(12)}</button>
       </div>
     `;
 
@@ -1119,6 +1182,21 @@
     updateInbarButtons();
   }
 
+  function isInputCoveredByModal(input, rect) {
+    try {
+      const cx = Math.min(window.innerWidth - 2, Math.max(2, rect.left + Math.min(rect.width * 0.35, 60)));
+      const cy = Math.min(window.innerHeight - 2, Math.max(2, rect.top + rect.height / 2));
+      const topEl = document.elementFromPoint(cx, cy);
+      if (!topEl) return false;
+      if (topEl === input || input.contains(topEl)) return false;
+      if (topEl === inbarHost || topEl === hostEl || topEl === hoverPillHost || topEl === toastEl) return false;
+      if (topEl.closest && topEl.closest("label") && input.id && topEl.closest("label").htmlFor === input.id) return false;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function positionInbarControls() {
     if (!activeInput || !inbarHost) return;
     if (!isElementVisible(activeInput)) {
@@ -1126,13 +1204,14 @@
       return;
     }
     const rect = activeInput.getBoundingClientRect();
-    if (rect.bottom < 0 || rect.top > window.innerHeight) {
+    if (rect.bottom < 0 || rect.top > window.innerHeight || isInputCoveredByModal(activeInput, rect)) {
       inbarHost.style.display = "none";
       return;
     }
     inbarHost.style.display = "block";
     const wrapHeight = Math.min(rect.height, 34);
-    const neededWidth = isPanelSuppressed ? ((activeInput.value || "").length > 0 ? 84 : 30) : 60;
+    const hasText = (activeInput.value || "").length > 0;
+    const neededWidth = isPanelSuppressed ? (hasText ? 88 : 32) : 60;
     inbarHost.style.top = `${rect.top + (rect.height - wrapHeight) / 2}px`;
     inbarHost.style.left = `${Math.max(4, rect.right - neededWidth - 2)}px`;
     inbarHost.style.width = `${neededWidth}px`;
@@ -1146,7 +1225,6 @@
     const wordBtn = inbarShadow.getElementById("ib-del-word");
     const toggleBtn = inbarShadow.getElementById("ib-toggle-panel");
 
-    // Preserve exact original inline paddingRight (including empty string "") so site CSS is never clobbered!
     if (!activeInput.dataset.origPaddingRightSaved) {
       activeInput.dataset.origPaddingRightSaved = "1";
       activeInput.dataset.origPaddingRight = activeInput.style.paddingRight || "";
@@ -1164,11 +1242,11 @@
     if (hasText) {
       clearBtn.classList.remove("hidden");
       wordBtn.classList.remove("hidden");
-      activeInput.style.paddingRight = isPanelSuppressed ? "86px" : "60px";
+      activeInput.style.paddingRight = isPanelSuppressed ? "90px" : "62px";
     } else {
       clearBtn.classList.add("hidden");
       wordBtn.classList.add("hidden");
-      activeInput.style.paddingRight = isPanelSuppressed ? "34px" : activeInput.dataset.origPaddingRight;
+      activeInput.style.paddingRight = isPanelSuppressed ? "36px" : activeInput.dataset.origPaddingRight;
     }
     positionInbarControls();
   }
@@ -1185,11 +1263,68 @@
       <style>
         * { box-sizing: border-box; }
         .nh-dropdown {
-          background: #1f1f1f;
-          color: #d9d9d9;
-          border: 1px solid #2b2b2b;
-          border-top: 1px solid #262626;
-          box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+          --bg: #1f1f1f;
+          --bg-alt: #1b1b1b;
+          --bg-bar: #191919;
+          --bg-freq: #191c22;
+          --bg-cap: #181c24;
+          --bg-hover: #282828;
+          --bg-btn: #262626;
+          --bg-btn-hover: #353535;
+          --bg-input: #141414;
+          --border: #363636;
+          --divider: #2b2b2b;
+          --text: #ececec;
+          --text-strong: #ffffff;
+          --muted: #a3a3a3;
+          --sec-action: #a3a3a3;
+          --disabled-label: #a1a1aa;
+          --accent: #d11a46;
+          --accent-hover: #b8143b;
+          --accent-text: #ffffff;
+          --active-bg: #25487a;
+          --active-border: #4a76b8;
+          --active-text: #ffffff;
+          --save-bg: #1f7a34;
+          --save-text: #ffffff;
+          --cancel-bg: #3f3f46;
+          --cancel-text: #f4f4f5;
+          --star: #f5b942;
+          --link-warn: #fcd34d;
+          --link-blue: #93c5fd;
+          --err: #f87171;
+          --ok: #4ade80;
+          --inc-bg: #6b4c1b;
+          --inc-border: #b8862d;
+          --inc-text: #fff3d1;
+          --inc-sub: #f5deb3;
+          --exc-bg: #521824;
+          --exc-border: #b8324f;
+          --exc-text: #ffd4dd;
+          --exc-sub: #fbcfe8;
+          --freq-bg: #22262e;
+          --freq-border: #3a4354;
+          --cap-bg: #263859;
+          --cap-border: #4a6b96;
+          --cap-text: #e6f0ff;
+          --del-hover-bg: #4a1c26;
+          --del-hover-text: #ff99af;
+          --focus: #60a5fa;
+          --scroll-track: #1a1a1a;
+          --scroll-thumb: #525252;
+          --cat-artist: #f87171;
+          --cat-character: #4ade80;
+          --cat-copyright: #c084fc;
+          --cat-female: #f472b6;
+          --cat-male: #60a5fa;
+          --cat-language: #fbbf24;
+          --cat-nyaa: #38bdf8;
+          --cat-general: #ececec;
+
+          background: var(--bg);
+          color: var(--text);
+          border: 1px solid var(--border);
+          box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58);
           font-family: "Noto Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
           font-size: 14px;
           line-height: 1.4;
@@ -1198,223 +1333,368 @@
           flex-direction: column;
           user-select: none;
         }
+        .nh-dropdown[data-theme="light"] {
+          --bg: #ffffff;
+          --bg-alt: #f8fafc;
+          --bg-bar: #f1f5f9;
+          --bg-freq: #f1f5f9;
+          --bg-cap: #eff6ff;
+          --bg-hover: #e2e8f0;
+          --bg-btn: #f1f5f9;
+          --bg-btn-hover: #e2e8f0;
+          --bg-input: #ffffff;
+          --border: #cbd5e1;
+          --divider: #e2e8f0;
+          --text: #1e293b;
+          --text-strong: #0f172a;
+          --muted: #475569;
+          --sec-action: #475569;
+          --disabled-label: #475569;
+          --accent: #c81440;
+          --accent-hover: #a60f35;
+          --accent-text: #ffffff;
+          --active-bg: #1d4ed8;
+          --active-border: #1e40af;
+          --active-text: #ffffff;
+          --save-bg: #166534;
+          --save-text: #ffffff;
+          --cancel-bg: #e2e8f0;
+          --cancel-text: #1e293b;
+          --star: #b45309;
+          --link-warn: #92400e;
+          --link-blue: #1d4ed8;
+          --err: #b91c1c;
+          --ok: #15803d;
+          --inc-bg: #fef3c7;
+          --inc-border: #d97706;
+          --inc-text: #78350f;
+          --inc-sub: #92400e;
+          --exc-bg: #fee2e2;
+          --exc-border: #dc2626;
+          --exc-text: #7f1d1d;
+          --exc-sub: #991b1b;
+          --freq-bg: #e2e8f0;
+          --freq-border: #94a3b8;
+          --cap-bg: #dbeafe;
+          --cap-border: #3b82f6;
+          --cap-text: #1e3a8a;
+          --del-hover-bg: #fee2e2;
+          --del-hover-text: #991b1b;
+          --focus: #2563eb;
+          --scroll-track: #f1f5f9;
+          --scroll-thumb: #94a3b8;
+          --cat-artist: #b91c1c;
+          --cat-character: #15803d;
+          --cat-copyright: #7e22ce;
+          --cat-female: #be185d;
+          --cat-male: #1d4ed8;
+          --cat-language: #a16207;
+          --cat-nyaa: #0369a1;
+          --cat-general: #1e293b;
+          box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+        }
+
         .nh-dropdown.side-mode {
-          border: 1px solid #444;
           border-radius: 6px;
           overflow: hidden;
         }
         .nh-results {
           overflow-y: auto;
+          overflow-x: hidden;
           flex: 1;
         }
         .nh-results::-webkit-scrollbar { width: 10px; }
-        .nh-results::-webkit-scrollbar-track { background: #1a1a1a; }
-        .nh-results::-webkit-scrollbar-thumb { background: #4a4a4a; }
+        .nh-results::-webkit-scrollbar-track { background: var(--scroll-track); }
+        .nh-results::-webkit-scrollbar-thumb { background: var(--scroll-thumb); }
+
+        button:focus-visible,
+        input:focus-visible {
+          outline: 2px solid var(--focus);
+          outline-offset: -2px;
+        }
 
         .top-mini-bar {
-          display: flex; align-items: center; justify-content: space-between; gap: 8px;
-          padding: 6px 12px; background: #191919; border-bottom: 1px solid #2b2b2b;
-          font-size: 12px; color: #8c8c8c; flex-wrap: wrap;
+          display: flex; align-items: center; justify-content: space-between; gap: 6px;
+          padding: 6px 10px; background: var(--bg-bar); border-bottom: 1px solid var(--divider);
+          font-size: 12px; color: var(--muted); flex-wrap: wrap;
         }
-        .top-mini-bar.draggable {
-          cursor: move;
+        .top-mini-bar.draggable { cursor: move; }
+        .site-badge {
+          display: inline-flex; align-items: center; gap: 4px;
+          max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
+        .site-badge strong { color: var(--text-strong); }
+        .nh-dropdown.compact .site-prefix { display: none; }
+        .nh-dropdown.compact .kbd-hint { display: none; }
+        .nh-dropdown.compact .builder-btn-text { display: none; }
+        .top-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+
         .mini-btn {
-          background: #262626; color: #cfcfcf; border: 1px solid #363636;
-          border-radius: 3px; padding: 3px 8px; font-size: 12px; cursor: pointer;
+          background: var(--bg-btn); color: var(--text); border: 1px solid var(--border);
+          border-radius: 4px; padding: 3px 8px; min-height: 26px; font-size: 12px; cursor: pointer;
           display: inline-flex; align-items: center; gap: 4px;
           font-family: inherit; transition: background 0.12s, color 0.12s;
         }
-        .mini-btn:hover { background: #333333; color: #fff; }
-        .mini-btn.active { background: #2b4c7e; color: #fff; border-color: #4a76b8; }
+        .mini-btn:hover { background: var(--bg-btn-hover); color: var(--text-strong); }
+        .mini-btn.active { background: var(--active-bg); color: var(--active-text); border-color: var(--active-border); }
         .mini-btn.run-btn {
-          background: #ed2553; color: #fff; border-color: #ed2553; font-weight: 600;
+          background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600;
         }
-        .mini-btn.run-btn:hover { background: #d41c47; }
+        .mini-btn.run-btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+        .mini-btn.fav-active { color: var(--star); }
+        .kbd-hint {
+          font-size: 12px; font-family: ui-monospace, Consolas, monospace;
+          padding: 0 4px; border-radius: 3px;
+          border: 1px solid var(--border); color: var(--muted); line-height: 1.35;
+        }
 
         .builder-panel {
-          padding: 12px 14px; background: #1a1a1a; border-bottom: 1px solid #2b2b2b;
+          padding: 10px 12px; background: var(--bg-alt); border-bottom: 1px solid var(--divider);
         }
         .builder-title {
-          font-size: 12.5px; font-weight: 700; color: #d9d9d9; margin-bottom: 8px;
-          display: flex; align-items: center; justify-content: space-between; gap: 8px;
+          font-size: 12.5px; font-weight: 700; color: var(--text-strong); margin-bottom: 8px;
+          display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
         }
         .builder-row {
-          display: flex; align-items: center; justify-content: space-between;
-          padding: 7px 10px; background: #242424; border: 1px solid #2e2e2e;
-          border-radius: 3px; margin-bottom: 5px; font-size: 13px;
+          display: flex; align-items: center; justify-content: space-between; gap: 8px;
+          padding: 5px 8px; background: var(--bg-btn); border: 1px solid var(--border);
+          border-radius: 4px; margin-bottom: 4px; font-size: 13px;
         }
         .builder-left {
-          display: flex; align-items: center; gap: 9px; cursor: pointer; flex: 1;
+          display: flex; align-items: center; gap: 8px; cursor: pointer; flex: 1; min-width: 0;
         }
-        .builder-arrows { display: inline-flex; gap: 4px; }
+        .builder-left span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .builder-arrows { display: inline-flex; gap: 4px; flex-shrink: 0; }
         .arr-btn {
-          background: #2e2e2e; color: #ccc; border: 1px solid #3d3d3d;
-          border-radius: 3px; width: 26px; height: 24px; cursor: pointer;
-          font-size: 11px; line-height: 1;
+          background: var(--bg-alt); color: var(--text); border: 1px solid var(--border);
+          border-radius: 3px; width: 26px; height: 24px; cursor: pointer; padding: 0;
+          display: inline-flex; align-items: center; justify-content: center;
         }
-        .arr-btn:hover { background: #3d3d3d; color: #fff; }
+        .arr-btn:hover:not(:disabled) { background: var(--bg-btn-hover); color: var(--text-strong); }
+        .arr-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
         .chips-bar {
           display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
-          padding: 10px 14px; background: #1b1b1b; border-bottom: 1px solid #2b2b2b;
+          padding: 10px 12px; background: var(--bg-alt); border-bottom: 1px solid var(--divider);
+          max-width: 100%;
         }
-        .chips-label {
-          font-size: 12px; color: #8c8c8c; margin-right: 4px; font-weight: 500;
-        }
-        .chip-wrap { display: inline-flex; align-items: center; position: relative; }
+        .chips-bar.freq-bar { background: var(--bg-freq); }
+        .chips-label { font-size: 12px; color: var(--muted); margin-right: 4px; font-weight: 500; }
+        .chip-wrap { display: inline-flex; align-items: center; position: relative; max-width: 100%; }
         .chip-btn {
-          background: #262626; color: #d9d9d9; border: 1px solid #363636;
-          border-radius: 4px; padding: 4px 10px; font-size: 13px; cursor: pointer;
+          background: var(--bg-btn); color: var(--text); border: 1px solid var(--border);
+          border-radius: 4px; padding: 4px 10px; min-height: 28px; font-size: 13px; cursor: pointer;
           transition: background 0.12s, color 0.12s, border-color 0.12s;
           font-family: "JetBrains Mono", Consolas, Monaco, "Courier New", monospace;
           letter-spacing: 0.1px;
           display: inline-flex; align-items: center; gap: 6px;
+          max-width: 100%; min-width: 0;
         }
-        .chip-btn:hover { background: #323232; color: #fff; border-color: #555; }
-        .chip-btn.included { background: #6b4c1b; color: #fff3d1; border-color: #b8862d; }
-        .chip-btn.excluded { background: #521824; color: #ffd4dd; border-color: #b8324f; text-decoration: line-through; }
-        .chip-btn.freq-btn { background: #22262e; border-color: #323946; color: #d9d9d9; }
-        .chip-btn.freq-btn:hover { background: #2c323d; border-color: #4f5b6e; color: #fff; }
-        .chip-btn.freq-btn.included { background: #6b4c1b; color: #fff3d1; border-color: #b8862d; }
-        .chip-btn.freq-btn.excluded { background: #521824; color: #ffd4dd; border-color: #b8324f; }
-        .freq-cnt { font-size: 11px; color: #8c8c8c; font-family: "Noto Sans", sans-serif; }
-        .chip-ru { font-size: 11px; color: #9ca3af; font-family: "Noto Sans", sans-serif; font-weight: 400; }
+        .chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+        .chip-btn:hover { background: var(--bg-btn-hover); color: var(--text-strong); border-color: var(--muted); }
+        .chip-btn.included { background: var(--inc-bg); color: var(--inc-text); border-color: var(--inc-border); }
+        .chip-btn.excluded { background: var(--exc-bg); color: var(--exc-text); border-color: var(--exc-border); text-decoration: line-through; }
+        .chip-btn.freq-btn { background: var(--freq-bg); border-color: var(--freq-border); color: var(--text); }
+        .chip-btn.freq-btn:hover { background: var(--bg-btn-hover); color: var(--text-strong); }
+        .chip-btn.freq-btn.included { background: var(--inc-bg); color: var(--inc-text); border-color: var(--inc-border); }
+        .chip-btn.freq-btn.excluded { background: var(--exc-bg); color: var(--exc-text); border-color: var(--exc-border); }
 
+        .freq-cnt { font-size: 12px; color: var(--muted); font-family: "Noto Sans", sans-serif; flex-shrink: 0; }
+        .chip-ru { font-size: 12px; color: var(--muted); font-family: "Noto Sans", sans-serif; font-weight: 400; flex-shrink: 0; }
+        .chip-btn.included .chip-ru,
+        .chip-btn.included .freq-cnt { color: var(--inc-sub); }
+        .chip-btn.excluded .chip-ru,
+        .chip-btn.excluded .freq-cnt { color: var(--exc-sub); }
+
+        /* Hitbox expanded via ::after, visible on hover AND keyboard focus-within / focus-visible! (T-02, T-12) */
         .chip-del {
-          position: absolute; top: -6px; right: -6px;
-          width: 16px; height: 16px; border-radius: 50%;
-          background: #333; color: #ccc; border: 1px solid #555;
-          font-size: 11px; font-weight: 700; line-height: 14px; text-align: center;
+          position: absolute; top: -7px; right: -7px;
+          width: 18px; height: 18px; border-radius: 50%;
+          background: var(--bg-btn-hover); color: var(--text-strong); border: 1px solid var(--muted);
+          display: inline-flex; align-items: center; justify-content: center;
           padding: 0; cursor: pointer; z-index: 5;
           opacity: 0; pointer-events: none; transition: opacity 0.12s;
         }
-        .chip-wrap:hover .chip-del { opacity: 1; pointer-events: auto; }
-        .chip-del:hover { background: #ed2553; color: #fff; border-color: #ff6b8b; }
+        .chip-del::after { content: ""; position: absolute; inset: -4px; }
+        .chip-wrap:hover .chip-del,
+        .chip-wrap:focus-within .chip-del,
+        .chip-del:focus-visible { opacity: 1; pointer-events: auto; }
+        .chip-del:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
         .chip-add-btn {
-          background: transparent; color: #8c8c8c; border: 1px dashed #444;
-          border-radius: 4px; padding: 4px 10px; font-size: 12.5px; cursor: pointer;
+          background: transparent; color: var(--muted); border: 1px dashed var(--border);
+          border-radius: 4px; padding: 4px 10px; min-height: 28px; font-size: 12.5px; cursor: pointer;
+          display: inline-flex; align-items: center; gap: 4px; font-family: inherit;
         }
-        .chip-add-btn:hover { color: #d9d9d9; border-color: #777; }
-        .inline-chip-box { display: inline-flex; align-items: center; gap: 5px; }
+        .chip-add-btn:hover { color: var(--text-strong); border-color: var(--muted); }
+        .inline-chip-box { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
         .inline-chip-input {
-          background: #141414; color: #fff; border: 1px solid #ed2553;
-          border-radius: 4px; padding: 4px 9px; font-size: 13px; width: 190px; outline: none;
+          background: var(--bg-input); color: var(--text-strong); border: 1px solid var(--accent);
+          border-radius: 4px; padding: 4px 9px; font-size: 13px; width: 190px; max-width: 100%;
         }
 
         .capsules-bar {
           display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-          padding: 8px 14px; background: #181c24; border-bottom: 1px solid #2b2b2b;
+          padding: 8px 12px; background: var(--bg-cap); border-bottom: 1px solid var(--divider);
         }
-        .capsule-label { font-size: 12px; color: #8c8c8c; margin-right: 4px; }
+        .capsule-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
         .q-capsule {
           display: inline-flex; align-items: center; gap: 5px;
-          background: #263859; color: #e6f0ff; border: 1px solid #3d5a80;
-          border-radius: 4px; padding: 3px 9px; font-size: 12.5px; cursor: pointer;
-          font-family: "JetBrains Mono", Consolas, monospace;
+          background: var(--cap-bg); color: var(--cap-text); border: 1px solid var(--cap-border);
+          border-radius: 4px; padding: 3px 9px; min-height: 26px; font-size: 12.5px; cursor: pointer;
+          font-family: "JetBrains Mono", Consolas, monospace; max-width: 100%;
         }
-        .q-capsule:hover { background: #a82039; border-color: #ed2553; color: #fff; }
+        .q-capsule:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
         .q-capsule.negated {
-          background: #4c111b; color: #fecdd3; border-color: #9e2a3b; text-decoration: line-through;
+          background: var(--exc-bg); color: var(--exc-text); border-color: var(--exc-border); text-decoration: line-through;
         }
 
         .ops-bar {
           display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-          padding: 8px 14px; background: #1b1b1b; border-bottom: 1px solid #2b2b2b;
+          padding: 8px 12px; background: var(--bg-alt); border-bottom: 1px solid var(--divider);
         }
         .op-btn {
-          background: #262626; color: #d9d9d9; border: 1px solid #363636;
-          border-radius: 3px; padding: 4px 9px; font-size: 12.5px; cursor: pointer;
+          background: var(--bg-btn); color: var(--text); border: 1px solid var(--border);
+          border-radius: 4px; padding: 4px 9px; min-height: 28px; font-size: 12.5px; cursor: pointer;
+          font-family: inherit;
         }
-        .op-btn:hover { background: #333; color: #fff; }
-        .op-btn.active { background: #2b4c7e; color: #fff; border-color: #4a76b8; }
+        .op-btn:hover { background: var(--bg-btn-hover); color: var(--text-strong); }
+        .op-btn.active { background: var(--active-bg); color: var(--active-text); border-color: var(--active-border); }
 
-        .catalog-drawer { background: #1b1b1b; border-bottom: 1px solid #2b2b2b; }
+        .catalog-drawer { background: var(--bg-alt); border-bottom: 1px solid var(--divider); }
         .cat-tabs {
           display: flex; align-items: center; gap: 6px; overflow-x: auto;
-          padding: 8px 14px; background: #171717; border-bottom: 1px solid #2b2b2b;
+          padding: 8px 12px; background: var(--bg-bar); border-bottom: 1px solid var(--divider);
         }
         .cat-tab {
-          background: #242424; color: #9e9e9e; border: 1px solid #333;
-          border-radius: 3px; padding: 4px 10px; font-size: 12px;
-          cursor: pointer; white-space: nowrap;
+          background: var(--bg-btn); color: var(--muted); border: 1px solid var(--border);
+          border-radius: 4px; padding: 4px 10px; min-height: 28px; font-size: 12px;
+          cursor: pointer; white-space: nowrap; font-family: inherit;
         }
-        .cat-tab.active { background: #ed2553; color: #fff; border-color: #ed2553; }
+        .cat-tab:hover { color: var(--text-strong); }
+        .cat-tab.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
 
         .nh-section-hdr {
           display: flex; align-items: center; justify-content: space-between; gap: 8px;
-          padding: 7px 14px; font-size: 12px; font-weight: 500;
-          color: #8c8c8c; background: #1a1a1a; border-bottom: 1px solid #2b2b2b;
+          padding: 7px 12px; font-size: 12px; font-weight: 500;
+          color: var(--muted); background: var(--bg-bar); border-bottom: 1px solid var(--divider);
         }
+        .hdr-actions { display: inline-flex; gap: 8px; align-items: center; flex-shrink: 0; }
+        .hdr-link-btn {
+          appearance: none; background: transparent; border: none; padding: 2px 4px; min-height: 24px;
+          cursor: pointer; font-size: 12px; font-family: inherit; color: var(--link-warn);
+          white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px;
+          border-radius: 3px;
+        }
+        .hdr-link-btn.blue { color: var(--link-blue); }
+        .hdr-link-btn.muted { color: var(--muted); }
+        .hdr-link-btn.danger { color: var(--err); font-weight: 600; }
+        .hdr-link-btn:hover { background: var(--bg-hover); }
+
         .nh-row {
-          display: flex; align-items: stretch; background: #1f1f1f;
-          border-bottom: 1px solid #2b2b2b; min-height: 41px; transition: background 0.08s;
+          display: flex; align-items: stretch; background: var(--bg);
+          border-bottom: 1px solid var(--divider); min-height: 41px; transition: background 0.08s;
         }
-        .nh-row:hover { background: #282828; }
-        .nh-row.dragging { opacity: 0.45; background: #333; }
+        .nh-row:hover { background: var(--bg-hover); }
+        .nh-row.dragging { opacity: 0.45; }
+
+        /* Accessible button for main row action (T-01) */
         .nh-cell-main {
-          flex: 1; display: flex; align-items: center; padding: 9px 14px;
-          gap: 10px; cursor: pointer; overflow: hidden;
+          appearance: none; background: transparent; border: none; text-align: left; font-family: inherit;
+          flex: 1; display: flex; align-items: center; padding: 8px 12px; min-width: 0;
+          gap: 9px; cursor: pointer; overflow: hidden; color: var(--text);
         }
-        .nh-star-icon { color: #f5b942; font-size: 15px; flex-shrink: 0; width: 18px; text-align: center; }
-        .nh-clock-icon { color: #9e9e9e; font-size: 14px; flex-shrink: 0; width: 18px; text-align: center; }
+        .nh-star-icon { color: var(--star); flex-shrink: 0; display: inline-flex; align-items: center; }
+        .nh-clock-icon { color: var(--muted); flex-shrink: 0; display: inline-flex; align-items: center; }
         .nh-tag-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-        .cat-artist { color: #f87171; }
-        .dot-artist { background: #f87171; }
-        .cat-character { color: #4ade80; }
-        .dot-character { background: #4ade80; }
-        .cat-copyright, .cat-parody { color: #c084fc; }
-        .dot-copyright, .dot-parody { background: #c084fc; }
-        .cat-female { color: #f472b6; }
-        .dot-female { background: #f472b6; }
-        .cat-male { color: #60a5fa; }
-        .dot-male { background: #60a5fa; }
-        .cat-language, .cat-meta { color: #fbbf24; }
-        .dot-language, .dot-meta { background: #fbbf24; }
-        .cat-nyaa { color: #38bdf8; }
-        .dot-nyaa { background: #38bdf8; }
-        .cat-general, .cat-group { color: #d9d9d9; }
-        .dot-general, .dot-group { background: #94a3b8; }
+        .cat-artist { color: var(--cat-artist); }
+        .dot-artist { background: var(--cat-artist); }
+        .cat-character { color: var(--cat-character); }
+        .dot-character { background: var(--cat-character); }
+        .cat-copyright, .cat-parody { color: var(--cat-copyright); }
+        .dot-copyright, .dot-parody { background: var(--cat-copyright); }
+        .cat-female { color: var(--cat-female); }
+        .dot-female { background: var(--cat-female); }
+        .cat-male { color: var(--cat-male); }
+        .dot-male { background: var(--cat-male); }
+        .cat-language, .cat-meta { color: var(--cat-language); }
+        .dot-language, .dot-meta { background: var(--cat-language); }
+        .cat-nyaa { color: var(--cat-nyaa); }
+        .dot-nyaa { background: var(--cat-nyaa); }
+        .cat-general, .cat-group { color: var(--cat-general); }
+        .dot-general, .dot-group { background: var(--muted); }
 
         .nh-text {
-          color: #d9d9d9; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+          color: var(--text); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .nh-text.mono {
           font-family: "JetBrains Mono", Consolas, Monaco, "Courier New", monospace;
-          font-size: 13.5px; letter-spacing: 0.15px; color: #d9d9d9;
+          font-size: 13.5px; letter-spacing: 0.1px;
         }
         .nh-desc {
-          color: #8c8c8c; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; padding-left: 12px;
+          color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; padding-left: 10px;
         }
         .nh-count {
-          color: #8c8c8c; font-size: 13px; margin-left: auto; padding-left: 10px; flex-shrink: 0;
+          color: var(--muted); font-size: 12.5px; margin-left: auto; padding-left: 8px; flex-shrink: 0;
         }
 
+        /* Accessible button for square row actions (T-01, T-07) */
         .nh-cell-action {
-          width: 40px; display: flex; align-items: center; justify-content: center;
-          border-left: 1px solid #2b2b2b; color: #9e9e9e; cursor: pointer;
-          font-size: 16px; flex-shrink: 0; background: transparent; transition: background 0.1s, color 0.1s;
+          appearance: none; background: transparent; border: none; border-left: 1px solid var(--divider);
+          width: 38px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center;
+          color: var(--sec-action); cursor: pointer; flex-shrink: 0; padding: 0;
+          transition: background 0.1s, color 0.1s;
         }
-        .nh-cell-action:hover { background: #323232; color: #fff; }
-        .nh-cell-action.star-cell.active, .nh-cell-action.star-cell:hover { color: #f5b942; }
-        .nh-cell-action.del-cell:hover { background: #3a2026; color: #ff6b8b; }
-        .nh-cell-action.sec-action { width: 34px; font-size: 13px; color: #707070; }
+        .nh-cell-action:hover { background: var(--bg-btn-hover); color: var(--text-strong); }
+        .nh-cell-action.star-cell.active, .nh-cell-action.star-cell:hover { color: var(--star); }
+        .nh-cell-action.del-cell:hover { background: var(--del-hover-bg); color: var(--del-hover-text); }
+        .nh-cell-action.sec-action { width: 34px; }
+
         .nh-more-row {
-          display: flex; align-items: center; justify-content: space-between;
-          padding: 9px 14px; background: #1f1f1f; border-bottom: 1px solid #2b2b2b;
-          color: #9e9e9e; font-size: 13.5px; cursor: pointer; min-height: 39px;
+          display: flex; align-items: center; justify-content: space-between; gap: 8px;
+          padding: 6px 12px; background: var(--bg); border-bottom: 1px solid var(--divider);
+          color: var(--muted); font-size: 13px; min-height: 38px;
         }
-        .nh-more-row:hover { background: #282828; color: #d9d9d9; }
-        .nh-add-fav-btn { color: #9e9e9e; font-size: 13px; cursor: pointer; padding: 2px 6px; border-radius: 3px; }
-        .nh-add-fav-btn:hover { color: #f5b942; background: rgba(245, 185, 66, 0.1); }
-        .nh-edit-wrap { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 12px; background: #262626; }
-        .nh-edit-input { flex: 1; background: #141414; color: #fff; border: 1px solid #555; border-radius: 3px; padding: 6px 10px; font-size: 14px; outline: none; }
-        .nh-edit-input:focus { border-color: #ed2553; }
-        .nh-edit-save { background: #2ea043; color: #fff; border: none; border-radius: 3px; padding: 6px 12px; cursor: pointer; font-size: 13px; font-weight: 600; }
-        .nh-edit-cancel { background: #444; color: #ddd; border: none; border-radius: 3px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
+        .nh-more-toggle {
+          appearance: none; background: transparent; border: none; color: var(--muted);
+          font-size: 13px; font-family: inherit; cursor: pointer; padding: 4px 6px; min-height: 28px;
+          display: inline-flex; align-items: center; gap: 5px; border-radius: 4px;
+        }
+        .nh-more-toggle:hover { background: var(--bg-hover); color: var(--text-strong); }
+        .nh-more-static { font-size: 13px; color: var(--muted); padding: 4px 6px; }
+
+        .nh-add-fav-btn {
+          appearance: none; background: transparent; border: none; font-family: inherit;
+          color: var(--muted); font-size: 13px; cursor: pointer; padding: 4px 8px; min-height: 28px;
+          border-radius: 4px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+        }
+        .nh-add-fav-btn:hover { color: var(--star); background: var(--bg-hover); }
+
+        .nh-edit-wrap { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 10px; background: var(--bg-btn); }
+        .nh-edit-input { flex: 1; min-width: 0; background: var(--bg-input); color: var(--text-strong); border: 1px solid var(--border); border-radius: 4px; padding: 6px 9px; font-size: 13.5px; }
+        .nh-edit-input:focus { border-color: var(--accent); }
+        .nh-edit-save { background: var(--save-bg); color: var(--save-text); border: none; border-radius: 4px; padding: 6px 12px; min-height: 30px; cursor: pointer; font-size: 13px; font-weight: 600; font-family: inherit; }
+        .nh-edit-cancel { background: var(--cancel-bg); color: var(--cancel-text); border: none; border-radius: 4px; padding: 6px 10px; min-height: 30px; cursor: pointer; font-size: 13px; font-family: inherit; }
+
+        .empty-panel-box {
+          padding: 18px 14px; text-align: center; background: var(--bg); color: var(--muted); font-size: 13px;
+          display: flex; flex-direction: column; align-items: center; gap: 10px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after {
+            transition-duration: 0.01ms !important;
+            animation-duration: 0.01ms !important;
+          }
+        }
+
+        @media (forced-colors: active) {
+          .chip-btn.included { border: 2px solid Highlight; }
+          .chip-btn.excluded { border: 2px dashed Highlight; }
+          .mini-btn.run-btn, .cat-tab.active { border: 2px solid Highlight; }
+        }
       </style>
-      <div class="nh-dropdown" id="nh-dropdown">
+      <div class="nh-dropdown" id="nh-dropdown" role="region" aria-label="Умная панель поиска Smart Search" data-theme="${resolveEffectiveTheme()}">
         <div id="nh-header-zone"></div>
         <div class="nh-results" id="nh-results"></div>
       </div>
@@ -1422,49 +1702,105 @@
     dropdownEl = shadow.getElementById("nh-dropdown");
     headerZone = shadow.getElementById("nh-header-zone");
     resultsContainer = shadow.getElementById("nh-results");
+
+    // Keyboard row navigation inside dropdown (ArrowUp / ArrowDown / Escape) (T-01)
+    dropdownEl.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (state.addingChipInline || state.editingId || state.draftNewFav) return;
+        e.preventDefault();
+        suppressPanel();
+        if (activeInput) activeInput.focus();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const active = shadow.activeElement;
+        if (active && active.tagName === "INPUT") return;
+        const rows = Array.from(shadow.querySelectorAll(".nh-cell-main"));
+        if (!rows.length) return;
+        const curIdx = rows.indexOf(active);
+        if (curIdx >= 0) {
+          e.preventDefault();
+          const nextIdx = e.key === "ArrowDown" ? Math.min(rows.length - 1, curIdx + 1) : Math.max(0, curIdx - 1);
+          rows[nextIdx].focus();
+        }
+      }
+    });
+  }
+
+  function getVisibleViewport() {
+    const vv = window.visualViewport;
+    const vw = vv ? Math.min(window.innerWidth, vv.width) : window.innerWidth;
+    const vh = vv ? Math.min(window.innerHeight, vv.height) : window.innerHeight;
+    const vx = vv ? vv.offsetLeft : 0;
+    const vy = vv ? vv.offsetTop : 0;
+    return { vw, vh, vx, vy };
+  }
+
+  function getAdjacentSubmitRight(input, rect) {
+    const form = input.closest("form");
+    if (!form) return rect.right;
+    const btn = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+    if (!btn || !isElementVisible(btn)) return rect.right;
+    const br = btn.getBoundingClientRect();
+    // Only extend anchor if the submit button sits right next to the input on the same horizontal row
+    if (br.left >= rect.right - 6 && br.left <= rect.right + 24 && Math.abs(br.top - rect.top) < 36) {
+      return br.right;
+    }
+    return rect.right;
   }
 
   function positionDropdown() {
     if (!activeInput || !hostEl || !dropdownEl) return;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const { vw, vh, vx, vy } = getVisibleViewport();
     const rect = activeInput.getBoundingClientRect();
     const isSide = state.settings.panelMode === "side";
+    let sidePlacement = "right";
 
     dropdownEl.classList.toggle("side-mode", isSide);
 
     if (isSide) {
-      const width = Math.min(460, Math.max(300, vw - 24));
+      let width = Math.min(460, Math.max(260, vw - 24));
       let left;
       let top;
       if (state.settings.panelPos && Number.isFinite(state.settings.panelPos.x) && Number.isFinite(state.settings.panelPos.y)) {
-        left = Math.max(8, Math.min(state.settings.panelPos.x, vw - width - 8));
-        top = Math.max(8, Math.min(state.settings.panelPos.y, vh - 140));
+        left = Math.max(vx + 8, Math.min(state.settings.panelPos.x, vx + vw - width - 8));
+        top = Math.max(vy + 8, Math.min(state.settings.panelPos.y, vy + vh - 140));
+        sidePlacement = "custom";
       } else {
-        const spaceRight = vw - rect.right - 20;
-        if (spaceRight >= 340) {
-          left = rect.right + 12;
-          top = Math.max(12, Math.min(rect.top, vh - 460));
+        const rightAnchor = getAdjacentSubmitRight(activeInput, rect);
+        const canDockSide = vw >= 560;
+        const spaceRight = canDockSide ? ((vx + vw) - rightAnchor - 20) : 0;
+        const clampedRectLeft = Math.min(rect.left, vx + vw);
+        const spaceLeft = canDockSide ? (clampedRectLeft - vx - 20) : 0;
+        if (spaceRight >= 280) {
+          width = Math.min(460, spaceRight, vw - 16);
+          left = rightAnchor + 12;
+          top = Math.max(vy + 12, Math.min(rect.top, vy + vh - 460));
+          sidePlacement = "right";
+        } else if (spaceLeft >= 280) {
+          // Clamp width strictly to available spaceLeft & viewport so panel NEVER covers activeInput or overflows! (T-04)
+          width = Math.min(460, spaceLeft, vw - 16);
+          left = Math.max(vx + 8, clampedRectLeft - width - 12);
+          top = Math.max(vy + 12, Math.min(rect.top, vy + vh - 460));
+          sidePlacement = "left";
         } else {
-          // Dock to right edge below or above without covering the area directly beneath input when possible
-          left = Math.max(8, vw - width - 12);
-          top = Math.max(12, Math.min(rect.bottom + 10, vh - 460));
-          if (rect.left + rect.width > left && rect.left >= 340) {
-            left = Math.max(8, rect.left - width - 12);
-            top = Math.max(12, Math.min(rect.top, vh - 460));
-          }
+          // Narrow screen (e.g. 360px): park in lower half leaving ~190px below input open for native dropdown! (T-04)
+          width = Math.max(240, vw - 16);
+          left = vx + 8;
+          const nativeClearBottom = rect.bottom + 190;
+          top = Math.min(Math.max(nativeClearBottom, Math.round(vy + vh * 0.48)), vy + vh - 210);
+          sidePlacement = "bottom";
         }
       }
-      const maxH = Math.max(180, Math.min(560, vh - top - 12));
+      const maxH = Math.max(160, Math.min(560, (vy + vh) - top - 12));
       hostEl.style.bottom = "";
-      hostEl.style.top = `${top}px`;
-      hostEl.style.left = `${left}px`;
-      hostEl.style.width = `${width}px`;
-      dropdownEl.style.maxHeight = `${maxH}px`;
-      return;
+      hostEl.style.top = `${Math.round(top)}px`;
+      hostEl.style.left = `${Math.round(left)}px`;
+      hostEl.style.width = `${Math.round(width)}px`;
+      dropdownEl.style.maxHeight = `${Math.round(maxH)}px`;
+      dropdownEl.classList.toggle("compact", width < 410);
+      return sidePlacement;
     }
 
-    // Standard "below" mode with full viewport width & vertical clamping (opens above if near bottom!)
+    // Standard "below" mode strictly clamped to visible visualViewport! (T-05)
     const group = activeInput.closest(".input-group, form.search, form");
     let width = rect.width;
     let left = rect.left;
@@ -1472,33 +1808,53 @@
       const gRect = group.getBoundingClientRect();
       width = Math.max(rect.width, gRect.right - rect.left);
     }
-    width = Math.min(Math.max(width, 470), Math.max(260, vw - 16));
-    left = Math.max(8, Math.min(left, vw - width - 8));
+    const maxAllowedW = Math.max(240, vw - 16);
+    width = Math.min(Math.max(width, 470), maxAllowedW);
+    left = Math.max(vx + 8, Math.min(left, vx + vw - width - 8));
 
-    const spaceBelow = vh - rect.bottom - 10;
-    const spaceAbove = rect.top - 10;
+    const spaceBelow = (vy + vh) - rect.bottom - 10;
+    const spaceAbove = rect.top - vy - 10;
 
-    hostEl.style.left = `${left}px`;
-    hostEl.style.width = `${width}px`;
+    hostEl.style.left = `${Math.round(left)}px`;
+    hostEl.style.width = `${Math.round(width)}px`;
+    dropdownEl.classList.toggle("compact", width < 410);
 
     if (spaceBelow < 220 && spaceAbove > spaceBelow) {
       const maxH = Math.max(160, Math.min(560, spaceAbove));
       hostEl.style.top = "";
-      hostEl.style.bottom = `${Math.max(8, vh - rect.top)}px`;
-      dropdownEl.style.maxHeight = `${maxH}px`;
+      hostEl.style.bottom = `${Math.max(8, window.innerHeight - rect.top)}px`;
+      dropdownEl.style.maxHeight = `${Math.round(maxH)}px`;
     } else {
       const maxH = Math.max(160, Math.min(560, Math.max(160, spaceBelow)));
       hostEl.style.bottom = "";
-      hostEl.style.top = `${Math.max(8, Math.min(rect.bottom, vh - maxH - 8))}px`;
-      dropdownEl.style.maxHeight = `${maxH}px`;
+      hostEl.style.top = `${Math.round(Math.max(vy + 8, Math.min(rect.bottom, vy + vh - maxH - 8)))}px`;
+      dropdownEl.style.maxHeight = `${Math.round(maxH)}px`;
     }
+    return "below";
   }
 
   async function openDropdown() {
     if (!activeInput || !isSiteEnabled() || isPanelSuppressed) return;
-    await ensureBuiltinTagDb();
     createDropdownHost();
+    applyThemeToOverlays();
     isDropdownOpen = true;
+    positionDropdown();
+
+    let loaderTimer = null;
+    if (!state.builtinTagDb || !state.customDbLoaded) {
+      loaderTimer = setTimeout(() => {
+        if (!state.builtinTagDb && isDropdownOpen) {
+          state.isLoadingDb = true;
+          renderDropdownContent();
+          hostEl.style.display = "block";
+        }
+      }, 80);
+    }
+    await ensureBuiltinTagDb();
+    clearTimeout(loaderTimer);
+    state.isLoadingDb = false;
+
+    if (!isDropdownOpen || isPanelSuppressed) return;
     positionDropdown();
     renderDropdownContent();
     hostEl.style.display = "block";
@@ -1511,6 +1867,7 @@
     state.draftNewFav = null;
     state.addingChipInline = false;
     state.showLayoutModal = false;
+    state.confirmClearHistUntil = 0;
     if (hostEl) hostEl.style.display = "none";
     syncNativeAutocompleteAttr();
   }
@@ -1531,6 +1888,15 @@
         { id: "groups", label: "🎬 Группы" },
         { id: "video", label: "📺 Видео" },
         { id: "batch", label: "📦 Батчи / Аудио" }
+      ];
+    }
+    if (cat === "sukebei") {
+      return [
+        { id: "top", label: "🔥 Все" },
+        { id: "video", label: "📺 Видео" },
+        { id: "lang", label: "🌐 Язык / Цвет" },
+        { id: "female", label: "♀ Девушки" },
+        { id: "fetish", label: "💗 Жанры" }
       ];
     }
     if (cat === "exhentai" || cat === "nhentai") {
@@ -1592,10 +1958,10 @@
 
   function renderChipButtonHtml(chipText, cls, ruDesc, extraClass = "", extraHtml = "", titleOverride = "") {
     const showRu = Boolean(state.settings.showRuTranslations && ruDesc);
-    const shortRu = showRu ? (ruDesc.length > 22 ? ruDesc.slice(0, 21) + "…" : ruDesc) : "";
-    const tip = titleOverride || (ruDesc ? `${ruDesc} | ЛКМ: +тег | ПКМ: -тег` : "ЛКМ: +тег | ПКМ: -тег (исключить)");
+    const shortRu = showRu ? S.truncateByWord(ruDesc, 22) : "";
+    const tip = titleOverride || (ruDesc ? `${chipText} — ${ruDesc} | ЛКМ: +тег | ПКМ: -тег` : `${chipText} | ЛКМ: +тег | ПКМ: -тег (исключить)`);
     return `<button type="button" class="chip-btn ${extraClass} ${cls}" data-chip="${escapeHtml(chipText)}" title="${escapeHtml(tip)}">
-      <span>${escapeHtml(chipText)}</span>${shortRu ? `<span class="chip-ru">(${escapeHtml(shortRu)})</span>` : ""}${extraHtml}
+      <span class="chip-label">${escapeHtml(chipText)}</span>${shortRu ? `<span class="chip-ru">(${escapeHtml(shortRu)})</span>` : ""}${extraHtml}
     </button>`;
   }
 
@@ -1609,16 +1975,16 @@
         const ruDesc = getTagDescription(chip);
         h += `<span class="chip-wrap">
           ${renderChipButtonHtml(chip, cls, ruDesc)}
-          <button type="button" class="chip-del" data-del-chip="${escapeHtml(chip)}" title="Убрать из любимых тегов">×</button>
+          <button type="button" class="chip-del" data-del-chip="${escapeHtml(chip)}" aria-label="Убрать тег «${escapeHtml(chip)}» из любимых" title="Убрать из любимых тегов">${I.close(11)}</button>
         </span>`;
       }
       if (state.addingChipInline) {
         h += `<span class="inline-chip-box">
           <input type="text" class="inline-chip-input" id="nh-inline-chip-input" placeholder="Введите тег или кликните ниже..." autocomplete="off" />
-          <button type="button" class="chip-add-btn" id="nh-cancel-inline-chip" title="Закрыть">✕</button>
+          <button type="button" class="chip-add-btn" id="nh-cancel-inline-chip" aria-label="Закрыть добавление тега" title="Закрыть">${I.close(12)}</button>
         </span>`;
       } else {
-        h += `<button type="button" class="chip-add-btn" id="nh-add-chip" title="Закрепить новый тег в этой строке">+ тег</button>`;
+        h += `<button type="button" class="chip-add-btn" id="nh-add-chip" title="Закрепить новый тег в этой строке">${I.plus(12)}<span>тег</span></button>`;
       }
       h += `</div>`;
       return h;
@@ -1630,20 +1996,20 @@
       const hasIgnored = state.ignoredTags.length > 0;
       if (!freqList.length && !hasIgnored) return "";
       let h = `<div class="nh-section-hdr">
-        <span>🔥 Частые теги из вашего поиска на ${escapeHtml(getProfileKey())} (ЛКМ: + | ПКМ: -)</span>
-        <div style="display:flex;gap:10px;align-items:center;">
-          ${hasIgnored ? `<span style="cursor:pointer;color:#93c5fd;text-transform:none;" data-action="restore-ignored-tags" title="Вернуть ранее скрытые теги">↺ Скрытые (${state.ignoredTags.length})</span>` : ""}
-          ${freqList.length ? `<span style="cursor:pointer;color:#f5b942;text-transform:none;" data-action="toggle-more-freq">${state.showAllFrequent ? "▴ Компактно" : "▾ Ещё"}</span>` : ""}
+        <span>🔥 Частые теги на ${escapeHtml(getProfileKey())} (ЛКМ: + | ПКМ: -)</span>
+        <div class="hdr-actions">
+          ${hasIgnored ? `<button type="button" class="hdr-link-btn blue" data-action="restore-ignored-tags" title="Вернуть ранее скрытые теги">${I.reset(12)}<span>Скрытые (${state.ignoredTags.length})</span></button>` : ""}
+          ${freqList.length ? `<button type="button" class="hdr-link-btn" data-action="toggle-more-freq">${state.showAllFrequent ? `${I.chevronUp(12)}<span>Компактно</span>` : `${I.chevronDown(12)}<span>Ещё</span>`}</button>` : ""}
         </div>
       </div>`;
       if (freqList.length) {
-        h += `<div class="chips-bar" style="background:#191c22;">`;
+        h += `<div class="chips-bar freq-bar">`;
         for (const item of freqList) {
           const chipState = getChipStateInInput(item.tag, trimmedVal);
           const cls = chipState === "included" ? "included" : chipState === "excluded" ? "excluded" : "";
           h += `<span class="chip-wrap">
-            ${renderChipButtonHtml(item.tag, cls, "", "freq-btn", `<span class="freq-cnt">${item.count}×</span>`, `Вы искали это ${item.count} раз(а) | ЛКМ: +в поиск | ПКМ: -исключить`)}
-            <button type="button" class="chip-del" data-del-freq="${escapeHtml(item.tag)}" title="Скрыть этот тег на этом сайте">×</button>
+            ${renderChipButtonHtml(item.tag, cls, "", "freq-btn", `<span class="freq-cnt">${item.count}×</span>`, `${item.tag} — искали ${item.count} раз(а) | ЛКМ: +в поиск | ПКМ: -исключить`)}
+            <button type="button" class="chip-del" data-del-freq="${escapeHtml(item.tag)}" aria-label="Скрыть частый тег «${escapeHtml(item.tag)}»" title="Скрыть этот тег на этом сайте">${I.close(11)}</button>
           </span>`;
         }
         h += `</div>`;
@@ -1657,7 +2023,6 @@
       const visibleFavs = filteredFavs.slice(0, favLimit);
       let h = "";
 
-      // In-memory draft row for "+ Добавить" — NEVER persists empty record on Cancel!
       if (state.draftNewFav) {
         h += `
           <div class="nh-row" data-draft="1">
@@ -1684,24 +2049,24 @@
         const isCodeLike = /[\[\]":$]/.test(fav.text);
         h += `
           <div class="nh-row" draggable="true" data-id="${escapeHtml(fav.id)}">
-            <div class="nh-cell-main" data-action="run-query" data-query="${escapeHtml(fav.text)}" data-id="${escapeHtml(fav.id)}" title="ЛКМ: искать сразу | СКМ: в новой вкладке | Перетащите строку мышкой для сортировки">
-              <span class="nh-star-icon">★</span>
+            <button type="button" class="nh-cell-main" data-action="run-query" data-query="${escapeHtml(fav.text)}" data-id="${escapeHtml(fav.id)}" title="${escapeHtml(fav.text)}&#10;ЛКМ: искать сразу | СКМ: в новой вкладке | Перетащите для сортировки">
+              <span class="nh-star-icon">${I.starFilled(14)}</span>
               <span class="nh-text ${isCodeLike ? "mono" : ""}">${escapeHtml(fav.text)}</span>
-            </div>
-            <div class="nh-cell-action sec-action" data-action="append-query" data-query="${escapeHtml(fav.text)}" title="Добавить к текущему запросу">→</div>
-            <div class="nh-cell-action sec-action" data-action="edit-fav" data-id="${escapeHtml(fav.id)}" title="Редактировать">✎</div>
-            <div class="nh-cell-action del-cell" data-action="delete-fav" data-id="${escapeHtml(fav.id)}" title="Удалить">×</div>
+            </button>
+            <button type="button" class="nh-cell-action sec-action" data-action="append-query" data-query="${escapeHtml(fav.text)}" aria-label="Добавить «${escapeHtml(fav.text)}» к текущему запросу" title="Добавить к текущему запросу">${I.append(13)}</button>
+            <button type="button" class="nh-cell-action sec-action" data-action="edit-fav" data-id="${escapeHtml(fav.id)}" aria-label="Редактировать избранное «${escapeHtml(fav.text)}»" title="Редактировать">${I.edit(13)}</button>
+            <button type="button" class="nh-cell-action del-cell" data-action="delete-fav" data-id="${escapeHtml(fav.id)}" aria-label="Удалить избранное «${escapeHtml(fav.text)}»" title="Удалить">${I.close(14)}</button>
           </div>`;
       });
 
       const hiddenFavCount = Math.max(0, filteredFavs.length - 4);
-      h += `
-        <div class="nh-more-row" data-action="toggle-more-saved">
-          <span>${hiddenFavCount > 0
-            ? (state.showAllSaved ? "▴ Свернуть сохранённые" : `▾ ${hiddenFavCount} ещё сохранённых`)
-            : `▾ Сохранённые (${filteredFavs.length})`}</span>
-          <span class="nh-add-fav-btn" data-action="add-new-fav">+ Добавить</span>
-        </div>`;
+      h += `<div class="nh-more-row">`;
+      if (hiddenFavCount > 0) {
+        h += `<button type="button" class="nh-more-toggle" data-action="toggle-more-saved" aria-expanded="${state.showAllSaved}">${state.showAllSaved ? `${I.chevronUp(12)}<span>Свернуть сохранённые</span>` : `${I.chevronDown(12)}<span>${hiddenFavCount} ещё сохранённых</span>`}</button>`;
+      } else {
+        h += `<span class="nh-more-static">Сохранённые (${filteredFavs.length})</span>`;
+      }
+      h += `<button type="button" class="nh-add-fav-btn" data-action="add-new-fav">${I.plus(12)}<span>Добавить</span></button></div>`;
       return h;
     }
 
@@ -1716,24 +2081,25 @@
         const isFav = favSet.has(S.normalizeQueryKey(item.text));
         h += `
           <div class="nh-row">
-            <div class="nh-cell-main" data-action="run-query" data-query="${escapeHtml(item.text)}" title="ЛКМ: искать сразу | СКМ: в новой вкладке">
-              <span class="nh-clock-icon">🕒</span>
+            <button type="button" class="nh-cell-main" data-action="run-query" data-query="${escapeHtml(item.text)}" title="${escapeHtml(item.text)}&#10;ЛКМ: искать сразу | СКМ: в новой вкладке">
+              <span class="nh-clock-icon">${I.clock(13)}</span>
               <span class="nh-text mono">${escapeHtml(item.text)}</span>
               ${(item.count || 1) > 1 ? `<span class="nh-count">${item.count}×</span>` : ""}
-            </div>
-            <div class="nh-cell-action sec-action" data-action="append-query" data-query="${escapeHtml(item.text)}" title="Добавить к текущему запросу">→</div>
-            <div class="nh-cell-action star-cell ${isFav ? "active" : ""}" data-action="${isFav ? "remove-hist-fav" : "add-hist-fav"}" data-query="${escapeHtml(item.text)}" title="${isFav ? "Убрать из избранного" : "Добавить в избранное"}">${isFav ? "★" : "☆"}</div>
-            <div class="nh-cell-action del-cell" data-action="delete-hist" data-id="${escapeHtml(item.id)}" title="Удалить">×</div>
+            </button>
+            <button type="button" class="nh-cell-action sec-action" data-action="append-query" data-query="${escapeHtml(item.text)}" aria-label="Добавить «${escapeHtml(item.text)}» к текущему запросу" title="Добавить к текущему запросу">${I.append(13)}</button>
+            <button type="button" class="nh-cell-action star-cell ${isFav ? "active" : ""}" data-action="${isFav ? "remove-hist-fav" : "add-hist-fav"}" data-query="${escapeHtml(item.text)}" aria-label="${isFav ? "Убрать из избранного" : "Добавить в избранное"}" title="${isFav ? "Убрать из избранного" : "Добавить в избранное"}">${isFav ? I.starFilled(14) : I.star(14)}</button>
+            <button type="button" class="nh-cell-action del-cell" data-action="delete-hist" data-id="${escapeHtml(item.id)}" aria-label="Удалить из истории" title="Удалить">${I.close(14)}</button>
           </div>`;
       });
       const hiddenHistCount = Math.max(0, filteredHist.length - 4);
-      h += `
-        <div class="nh-more-row" data-action="toggle-more-recent">
-          <span>${hiddenHistCount > 0
-            ? (state.showAllRecent ? "▴ Свернуть недавние" : `▾ ${hiddenHistCount} ещё недавних`)
-            : `▾ Недавние (${filteredHist.length})`}</span>
-          <span data-action="clear-all-hist" style="font-size:12px;color:#777;">Очистить</span>
-        </div>`;
+      const isConfirmingClear = Date.now() < state.confirmClearHistUntil;
+      h += `<div class="nh-more-row">`;
+      if (hiddenHistCount > 0) {
+        h += `<button type="button" class="nh-more-toggle" data-action="toggle-more-recent" aria-expanded="${state.showAllRecent}">${state.showAllRecent ? `${I.chevronUp(12)}<span>Свернуть недавние</span>` : `${I.chevronDown(12)}<span>${hiddenHistCount} ещё недавних</span>`}</button>`;
+      } else {
+        h += `<span class="nh-more-static">Недавние (${filteredHist.length})</span>`;
+      }
+      h += `<button type="button" class="hdr-link-btn ${isConfirmingClear ? "danger" : "muted"}" data-action="clear-all-hist">${isConfirmingClear ? "Точно очистить?" : "Очистить"}</button></div>`;
       return h;
     }
 
@@ -1744,8 +2110,8 @@
       tokens.forEach((tok, idx) => {
         const isNeg = tok.startsWith("-");
         h += `<button type="button" class="q-capsule ${isNeg ? "negated" : ""}" data-cap-idx="${idx}" title="ЛКМ: убрать «${escapeHtml(tok)}» | ПКМ: минус (-) | СКМ: кавычки &quot;&quot;">
-          <span>${escapeHtml(tok)}</span>
-          <span style="opacity:0.75;font-size:10px;">×</span>
+          <span class="chip-label">${escapeHtml(tok)}</span>
+          ${I.close(11)}
         </button>`;
       });
       h += `</div>`;
@@ -1753,12 +2119,20 @@
     }
 
     if (blockId === "operators") {
-      const nyaaSel = isNyaaSite() ? getNyaaSelects() : null;
+      const nyaaSel = isNyaaFamilySite() ? getNyaaSelects() : null;
       let h = `<div class="ops-bar">
         <button type="button" class="op-btn" id="op-negate">− Исключить</button>
         <button type="button" class="op-btn" id="op-quote">&quot;&quot; Точно</button>
         <button type="button" class="op-btn" id="op-or">OR</button>`;
-      if (isNyaaSite() && nyaaSel) {
+      if (isSukebeiSite() && nyaaSel) {
+        // Verified sukebei.nyaa.si category codes (H-02 / T-14)
+        h += `<button type="button" class="op-btn ${nyaaSel.category === "1_1" ? "active" : ""}" data-nyaa-cat="${nyaaSel.category === "1_1" ? "0_0" : "1_1"}">🎬 Art Anime</button>
+        <button type="button" class="op-btn ${nyaaSel.category === "1_2" ? "active" : ""}" data-nyaa-cat="${nyaaSel.category === "1_2" ? "0_0" : "1_2"}">📘 Doujinshi</button>
+        <button type="button" class="op-btn ${nyaaSel.category === "1_3" ? "active" : ""}" data-nyaa-cat="${nyaaSel.category === "1_3" ? "0_0" : "1_3"}">🎮 Games</button>
+        <button type="button" class="op-btn ${nyaaSel.category === "1_4" ? "active" : ""}" data-nyaa-cat="${nyaaSel.category === "1_4" ? "0_0" : "1_4"}">📖 Manga</button>
+        <button type="button" class="op-btn ${nyaaSel.filter === "1" ? "active" : ""}" data-nyaa-filt="${nyaaSel.filter === "1" ? "0" : "1"}">🚫 No Remakes</button>
+        <button type="button" class="op-btn ${nyaaSel.filter === "2" ? "active" : ""}" data-nyaa-filt="${nyaaSel.filter === "2" ? "0" : "2"}">✅ Trusted</button>`;
+      } else if (isNyaaFamilySite() && nyaaSel) {
         h += `<button type="button" class="op-btn ${nyaaSel.category === "1_2" ? "active" : ""}" data-nyaa-cat="${nyaaSel.category === "1_2" ? "0_0" : "1_2"}">🎬 Anime Eng</button>
         <button type="button" class="op-btn ${nyaaSel.category === "1_4" ? "active" : ""}" data-nyaa-cat="${nyaaSel.category === "1_4" ? "0_0" : "1_4"}">📺 Anime Raw</button>
         <button type="button" class="op-btn ${nyaaSel.category === "3_1" ? "active" : ""}" data-nyaa-cat="${nyaaSel.category === "3_1" ? "0_0" : "3_1"}">📖 Manga</button>
@@ -1780,9 +2154,9 @@
       const tabs = getCategoryTabsForSite();
       if (!tabs.some(t => t.id === state.activeTabGroup)) state.activeTabGroup = "top";
       let h = `<div class="catalog-drawer">
-        <div class="cat-tabs">`;
+        <div class="cat-tabs" role="tablist">`;
       for (const tab of tabs) {
-        h += `<button type="button" class="cat-tab ${state.activeTabGroup === tab.id ? "active" : ""}" data-tab-group="${escapeHtml(tab.id)}">${escapeHtml(tab.label)}</button>`;
+        h += `<button type="button" role="tab" aria-selected="${state.activeTabGroup === tab.id}" class="cat-tab ${state.activeTabGroup === tab.id ? "active" : ""}" data-tab-group="${escapeHtml(tab.id)}">${escapeHtml(tab.label)}</button>`;
       }
       h += `</div><div class="chips-bar">`;
       const catItems = queryTagDatabase("", 25, state.activeTabGroup);
@@ -1790,7 +2164,7 @@
         const formatted = formatTagForSite(item.t);
         const chipState = getChipStateInInput(formatted, trimmedVal);
         const cls = chipState === "included" ? "included" : chipState === "excluded" ? "excluded" : "";
-        const tip = item.d ? `${item.d} — ЛКМ: +в поиск | ПКМ: -исключить` : "ЛКМ: +в поиск | ПКМ: -исключить";
+        const tip = item.d ? `${formatted} — ${item.d} | ЛКМ: +в поиск | ПКМ: -исключить` : `${formatted} | ЛКМ: +в поиск | ПКМ: -исключить`;
         h += renderChipButtonHtml(formatted, cls, item.d || "", "", "", tip);
       });
       h += `</div></div>`;
@@ -1812,12 +2186,12 @@
         const formatted = formatTagForSite(item.t);
         h += `
           <div class="nh-row">
-            <div class="nh-cell-main" data-action="insert-token" data-tag="${escapeHtml(item.t)}">
+            <button type="button" class="nh-cell-main" data-action="insert-token" data-tag="${escapeHtml(item.t)}" title="${escapeHtml(formatted)}${item.d ? " — " + escapeHtml(item.d) : ""}">
               <span class="nh-tag-dot dot-${catCls}"></span>
               <span class="nh-text mono cat-${catCls}">${escapeHtml(formatted)}</span>
               ${item.d ? `<span class="nh-desc">— ${escapeHtml(item.d)}</span>` : ""}
-            </div>
-            <div class="nh-cell-action star-cell" data-action="add-chip-direct" data-tag="${escapeHtml(formatted)}" title="Закрепить в любимых тегах">+</div>
+            </button>
+            <button type="button" class="nh-cell-action star-cell" data-action="add-chip-direct" data-tag="${escapeHtml(formatted)}" aria-label="Закрепить тег «${escapeHtml(formatted)}» в любимых" title="Закрепить в любимых тегах">${I.plus(14)}</button>
           </div>
         `;
       });
@@ -1835,16 +2209,16 @@
       <span>Кликните мышкой по тегу или нажмите Enter, чтобы закрепить его:</span>
     </div>`;
     if (cleanQ && !S.isBrokenNamespaceChip(cleanQ) && !chipLowerSet.has(cleanQ.toLowerCase())) {
-      listHtml += `<div class="nh-row" data-action="pick-inline-chip" data-tag="${escapeHtml(cleanQ)}">
-        <div class="nh-cell-main">
-          <span class="nh-star-icon">+</span>
+      listHtml += `<div class="nh-row">
+        <button type="button" class="nh-cell-main" data-action="pick-inline-chip" data-tag="${escapeHtml(cleanQ)}">
+          <span class="nh-star-icon">${I.plus(14)}</span>
           <span class="nh-text mono">Закрепить свой тег: «${escapeHtml(cleanQ)}»</span>
-        </div>
+        </button>
       </div>`;
     } else if (cleanQ && S.isBrokenNamespaceChip(cleanQ)) {
       listHtml += `<div class="nh-row">
-        <div class="nh-cell-main" style="cursor:default;color:#f87171;">
-          <span class="nh-text">Допишите значение тега после «:» (неполный префикс не сохраняется)</span>
+        <div class="nh-cell-main" style="cursor:default;color:var(--err);">
+          <span class="nh-text" style="color:var(--err);">Допишите значение тега после «:» (неполный префикс не сохраняется)</span>
         </div>
       </div>`;
     }
@@ -1852,13 +2226,13 @@
       const formatted = formatTagForSite(item.t);
       const alreadyPinned = chipLowerSet.has(formatted.toLowerCase()) || chipLowerSet.has(item.t.toLowerCase());
       listHtml += `
-        <div class="nh-row" data-action="pick-inline-chip" data-tag="${escapeHtml(formatted)}">
-          <div class="nh-cell-main">
+        <div class="nh-row">
+          <button type="button" class="nh-cell-main" data-action="pick-inline-chip" data-tag="${escapeHtml(formatted)}">
             <span class="nh-tag-dot dot-${escapeHtml(item.c || "general")}"></span>
             <span class="nh-text mono cat-${escapeHtml(item.c || "general")}">${escapeHtml(formatted)}</span>
             ${item.d ? `<span class="nh-desc">— ${escapeHtml(item.d)}</span>` : ""}
-            ${alreadyPinned ? `<span class="nh-count" style="color:#4ade80;">✓ закреплён</span>` : `<span class="nh-count">+ закрепить</span>`}
-          </div>
+            ${alreadyPinned ? `<span class="nh-count" style="color:var(--ok);">✓ закреплён</span>` : `<span class="nh-count">+ закрепить</span>`}
+          </button>
         </div>`;
     });
     return listHtml;
@@ -1895,34 +2269,34 @@
 
     const favActive = trimmedVal.length > 0 && isFavorited(trimmedVal);
     let headerHtml = `<div class="top-mini-bar ${isSide ? "draggable" : ""}" id="ss-top-bar" title="${isSide ? "Потяните за шапку, чтобы переместить панель" : ""}">
-      <span>${isSide ? "⋮⋮ " : ""}Сайт: <strong style="color:#d4d4d4;">${escapeHtml(getProfileKey())}</strong></span>
-      <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-        ${trimmedVal.length > 0 ? `<button type="button" class="mini-btn" data-action="${favActive ? "remove-current-fav" : "add-current-fav"}" style="color:${favActive ? "#f5b942" : "#d4d4d4"};" title="${favActive ? "Убрать текущий запрос из Избранного" : "Сохранить текущий запрос в Избранное"}">${favActive ? "★ В избранном" : "☆ В избранное"}</button>` : ""}
-        <button type="button" class="mini-btn ${isSide ? "active" : ""}" id="toggle-side-btn" title="${isSide ? "Вернуть панель под строку поиска" : "Сдвинуть панель в сторону, чтобы открыть встроенное меню сайта"}">${isSide ? "⇤ Под строку" : "⇥ В сторону"}</button>
-        <button type="button" class="mini-btn" id="hide-panel-btn" title="Свернуть панель и не открывать при вводе (Esc / Alt+S)">− Скрыть</button>
-        <button type="button" class="mini-btn ${state.showLayoutModal ? "active" : ""}" id="toggle-builder-btn" title="Настроить отображаемые блоки и их порядок">⚙️</button>
-        <button type="button" class="mini-btn run-btn" id="op-submit" title="Запустить поиск мышкой">🔍 Найти</button>
+      <span class="site-badge">${isSide ? I.drag(13) : ""}<span class="site-prefix">Сайт: </span><strong>${escapeHtml(getProfileKey())}</strong></span>
+      <div class="top-actions">
+        ${trimmedVal.length > 0 ? `<button type="button" class="mini-btn ${favActive ? "fav-active" : ""}" data-action="${favActive ? "remove-current-fav" : "add-current-fav"}" title="${favActive ? "Убрать текущий запрос из Избранного" : "Сохранить текущий запрос в Избранное"}">${favActive ? I.starFilled(13) : I.star(13)}<span>${favActive ? "В избранном" : "В избранное"}</span></button>` : ""}
+        <button type="button" class="mini-btn ${isSide ? "active" : ""}" id="toggle-side-btn" title="${isSide ? "Вернуть панель под строку поиска" : "Сдвинуть панель в сторону, чтобы открыть встроенное меню сайта"}">${isSide ? I.dockBelow(13) : I.sideDock(13)}<span>${isSide ? "Под строку" : "В сторону"}</span></button>
+        <button type="button" class="mini-btn" id="hide-panel-btn" title="Свернуть панель и не открывать при вводе (Esc / Alt+S)">${I.hide(12)}<span>Скрыть</span><kbd class="kbd-hint">Alt+S</kbd></button>
+        <button type="button" class="mini-btn ${state.showLayoutModal ? "active" : ""}" id="toggle-builder-btn" aria-expanded="${state.showLayoutModal}" aria-label="Конструктор блоков" title="Настроить отображаемые блоки и их порядок">${I.settings(13)}<span class="builder-btn-text">Блоки</span></button>
+        <button type="button" class="mini-btn run-btn" id="op-submit" title="Запустить поиск мышкой">${I.search(13)}<span>Найти</span></button>
       </div>
     </div>`;
 
     if (state.showLayoutModal) {
       headerHtml += `<div class="builder-panel">
         <div class="builder-title">
-          <span>⚙️ КОНСТРУКТОР БЛОКОВ (галочка — вкл/выкл, ▲/▼ — порядок):</span>
+          <span>Конструктор блоков (вкл/выкл и порядок):</span>
           <div style="display:flex;gap:5px;">
-            ${state.ignoredTags.length > 0 ? `<button type="button" class="mini-btn" data-action="restore-ignored-tags">↺ Скрытые (${state.ignoredTags.length})</button>` : ""}
-            <button type="button" class="mini-btn" id="reset-layout-btn" title="Вернуть стандартный порядок">↺ Сброс</button>
+            ${state.ignoredTags.length > 0 ? `<button type="button" class="mini-btn" data-action="restore-ignored-tags">${I.reset(12)}<span>Скрытые (${state.ignoredTags.length})</span></button>` : ""}
+            <button type="button" class="mini-btn" id="reset-layout-btn" title="Вернуть стандартный порядок">${I.reset(12)}<span>Сброс</span></button>
           </div>
         </div>`;
       state.blockLayout.forEach((b, idx) => {
         headerHtml += `<div class="builder-row">
           <label class="builder-left">
             <input type="checkbox" data-toggle-block="${escapeHtml(b.id)}" ${b.enabled ? "checked" : ""} />
-            <span style="color:${b.enabled ? "#fff" : "#71717a"};font-weight:${b.enabled ? "600" : "400"};">${idx + 1}. ${escapeHtml(b.label)}</span>
+            <span style="color:${b.enabled ? "var(--text-strong)" : "var(--disabled-label)"};font-weight:${b.enabled ? "600" : "400"};">${idx + 1}. ${escapeHtml(b.label)}</span>
           </label>
           <div class="builder-arrows">
-            <button type="button" class="arr-btn" data-move-block="${idx}" data-dir="-1" ${idx === 0 ? "disabled" : ""} title="Поднять выше">▲</button>
-            <button type="button" class="arr-btn" data-move-block="${idx}" data-dir="1" ${idx === state.blockLayout.length - 1 ? "disabled" : ""} title="Опустить ниже">▼</button>
+            <button type="button" class="arr-btn" data-move-block="${idx}" data-dir="-1" aria-label="Поднять блок выше" ${idx === 0 ? "disabled" : ""} title="Поднять выше">${I.chevronUp(12)}</button>
+            <button type="button" class="arr-btn" data-move-block="${idx}" data-dir="1" aria-label="Опустить блок ниже" ${idx === state.blockLayout.length - 1 ? "disabled" : ""} title="Опустить ниже">${I.chevronDown(12)}</button>
           </div>
         </div>`;
       });
@@ -1931,16 +2305,19 @@
 
     headerZone.innerHTML = headerHtml;
 
-    // Inline "+ тег" picker mode — preserve input DOM/value/focus across typing!
+    if (state.isLoadingDb) {
+      resultsContainer.innerHTML = `<div class="empty-panel-box"><span>Загрузка базы тегов…</span></div>`;
+      bindAllDropdownEvents();
+      return;
+    }
+
     if (state.addingChipInline) {
       const qStr = inlineChipQuery !== null ? inlineChipQuery : "";
       let pickerHtml = renderSingleBlock("chips", trimmedVal, tokens);
       pickerHtml += `<div id="nh-inline-picker-list">${renderInlinePickerListHtml(qStr)}</div>`;
       resultsContainer.innerHTML = pickerHtml;
       const inp = shadow.getElementById("nh-inline-chip-input");
-      if (inp && qStr) {
-        inp.value = qStr;
-      }
+      if (inp && qStr) inp.value = qStr;
       bindAllDropdownEvents();
       if (preserveInlineFocus && inp) {
         inp.focus();
@@ -1950,9 +2327,18 @@
     }
 
     let bodyHtml = "";
+    const anyEnabled = state.blockLayout.some(b => b.enabled);
     for (const block of state.blockLayout) {
       if (!block.enabled) continue;
       bodyHtml += renderSingleBlock(block.id, trimmedVal, tokens);
+    }
+
+    // Friendly empty state when all blocks are disabled (T-09)
+    if (!anyEnabled) {
+      bodyHtml = `<div class="empty-panel-box">
+        <span>Все блоки панели сейчас выключены.</span>
+        <button type="button" class="mini-btn active" id="empty-open-builder-btn">${I.settings(13)}<span>Открыть Конструктор блоков</span></button>
+      </div>`;
     }
 
     resultsContainer.innerHTML = bodyHtml;
@@ -1972,16 +2358,15 @@
       let latestPos = { x: origLeft, y: origTop };
 
       const onMove = (ev) => {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
+        const { vw, vh, vx, vy } = getVisibleViewport();
         const w = hostEl.offsetWidth || 420;
-        const nextX = Math.max(8, Math.min(origLeft + (ev.clientX - startX), vw - w - 8));
-        const nextY = Math.max(8, Math.min(origTop + (ev.clientY - startY), vh - 120));
+        const nextX = Math.max(vx + 8, Math.min(origLeft + (ev.clientX - startX), vx + vw - w - 8));
+        const nextY = Math.max(vy + 8, Math.min(origTop + (ev.clientY - startY), vy + vh - 120));
         latestPos = { x: Math.round(nextX), y: Math.round(nextY) };
         hostEl.style.left = `${latestPos.x}px`;
         hostEl.style.top = `${latestPos.y}px`;
         hostEl.style.bottom = "";
-        dropdownEl.style.maxHeight = `${Math.max(160, Math.min(560, vh - latestPos.y - 12))}px`;
+        dropdownEl.style.maxHeight = `${Math.max(160, Math.min(560, (vy + vh) - latestPos.y - 12))}px`;
       };
       const onUp = () => {
         window.removeEventListener("mousemove", onMove);
@@ -2011,15 +2396,27 @@
       e.stopPropagation();
       const nextMode = state.settings.panelMode === "side" ? "below" : "side";
       await updateSettingsPatch({ panelMode: nextMode, panelPos: null });
-      positionDropdown();
+      const placement = positionDropdown();
       renderDropdownContent();
       syncNativeAutocompleteAttr();
-      showToast(nextMode === "side" ? "Панель сдвинута в сторону (можно перетащить)" : "Панель возвращена под строку поиска");
+      if (nextMode === "below") {
+        showToast("Панель возвращена под строку поиска");
+      } else if (placement === "bottom") {
+        showToast("Сбоку тесно — панель сдвинута вниз (можно перетащить)");
+      } else {
+        showToast("Панель сдвинута в сторону (можно перетащить)");
+      }
     });
 
-    shadow.getElementById("toggle-builder-btn")?.addEventListener("click", (e) => {
+    const toggleBuilder = (e) => {
       e.stopPropagation();
       state.showLayoutModal = !state.showLayoutModal;
+      renderDropdownContent();
+    };
+    shadow.getElementById("toggle-builder-btn")?.addEventListener("click", toggleBuilder);
+    shadow.getElementById("empty-open-builder-btn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.showLayoutModal = true;
       renderDropdownContent();
     });
 
@@ -2060,7 +2457,6 @@
       });
     });
 
-    // Capsules (LMB: remove, RMB: negate, MMB: quotes)
     shadow.querySelectorAll("[data-cap-idx]").forEach(cap => {
       const idx = Number(cap.dataset.capIdx);
       cap.addEventListener("click", (e) => {
@@ -2081,7 +2477,6 @@
       });
     });
 
-    // Chips & Frequent Tags (LMB: +tag / toggle negative chip, RMB: invert)
     shadow.querySelectorAll(".chip-btn[data-chip]").forEach(btn => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -2094,7 +2489,6 @@
       });
     });
 
-    // Delete pinned chip (never refills defaults!)
     shadow.querySelectorAll("[data-del-chip]").forEach(delBtn => {
       delBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
@@ -2104,7 +2498,6 @@
       });
     });
 
-    // Ignore frequent tag
     shadow.querySelectorAll("[data-del-freq]").forEach(delBtn => {
       delBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
@@ -2128,7 +2521,6 @@
 
     const inlineInp = shadow.getElementById("nh-inline-chip-input");
     if (inlineInp) {
-      // ONLY re-render the list container below — NEVER recreate the input element while typing!
       inlineInp.addEventListener("input", () => {
         const listEl = shadow.getElementById("nh-inline-picker-list");
         if (listEl) {
@@ -2164,7 +2556,6 @@
       bindInlinePickerListEvents(shadow.getElementById("nh-inline-picker-list"));
     }
 
-    // Keyboard shortcuts (Enter / Escape) for favorite edit & draft inputs
     const draftInp = shadow.getElementById("draft-fav-input");
     if (draftInp) {
       draftInp.addEventListener("keydown", async (e) => {
@@ -2246,7 +2637,7 @@
     });
 
     shadow.querySelectorAll("[data-action]").forEach(el => {
-      if (el.dataset.action === "pick-inline-chip") return; // already bound by bindInlinePickerListEvents
+      if (el.dataset.action === "pick-inline-chip") return;
 
       el.addEventListener("auxclick", (e) => {
         if (e.button === 1 && el.dataset.action === "run-query") {
@@ -2294,7 +2685,7 @@
         } else if (action === "add-current-fav") {
           if (activeInput) await addFavorite(activeInput.value);
         } else if (action === "remove-current-fav") {
-          if (activeInput) await removeFavoriteByText(activeInput.value);
+          if (activeInput) await removeFavoriteWithUndo({ text: activeInput.value });
         } else if (action === "run-query") {
           const favItem = el.dataset.id ? state.favorites.find(f => f.id === el.dataset.id) : null;
           submitSearch(el.dataset.query, favItem || null, false);
@@ -2322,9 +2713,7 @@
           state.editingId = null;
           renderDropdownContent();
         } else if (action === "delete-fav") {
-          await sendProfileOp("REMOVE_FAVORITE", { id: el.dataset.id });
-          updateInbarButtons();
-          renderDropdownContent();
+          await removeFavoriteWithUndo({ id: el.dataset.id });
         } else if (action === "toggle-more-saved") {
           state.showAllSaved = !state.showAllSaved;
           renderDropdownContent();
@@ -2350,7 +2739,7 @@
         } else if (action === "add-hist-fav") {
           await addFavorite(el.dataset.query);
         } else if (action === "remove-hist-fav") {
-          await removeFavoriteByText(el.dataset.query);
+          await removeFavoriteWithUndo({ text: el.dataset.query });
         } else if (action === "delete-hist") {
           await sendProfileOp("DELETE_HISTORY", { id: el.dataset.id });
           renderDropdownContent();
@@ -2358,8 +2747,23 @@
           state.showAllRecent = !state.showAllRecent;
           renderDropdownContent();
         } else if (action === "clear-all-hist") {
+          // Two-step confirmation for clearing history (T-08)
+          if (Date.now() >= state.confirmClearHistUntil) {
+            state.confirmClearHistUntil = Date.now() + 4000;
+            clearTimeout(confirmClearHistTimer);
+            confirmClearHistTimer = setTimeout(() => {
+              state.confirmClearHistUntil = 0;
+              if (isDropdownOpen) renderDropdownContent();
+            }, 4100);
+            renderDropdownContent();
+            showToast("Нажмите «Точно очистить?» ещё раз, чтобы удалить историю");
+            return;
+          }
+          clearTimeout(confirmClearHistTimer);
+          state.confirmClearHistUntil = 0;
           await sendProfileOp("CLEAR_HISTORY");
           renderDropdownContent();
+          showToast("История очищена");
         }
       });
     });
@@ -2395,18 +2799,14 @@
         const tagsParam = u.searchParams.get("tags");
         if (tagsParam) {
           const decoded = tagsParam.trim();
-          if (decoded && !decoded.includes(" ") && decoded.length <= 60) {
-            return decoded;
-          }
+          if (decoded && !decoded.includes(" ") && decoded.length <= 60) return decoded;
         }
       } catch (e) {}
     }
     let rawName = (target.querySelector(".name")?.textContent || target.textContent || "").trim();
     if (!rawName || rawName.length > 55) return "";
     rawName = rawName.replace(/\s*\(\d+\)$/, "").replace(/\s+\d+[kKmM]?$/, "").trim();
-    if (cat === "booru") {
-      rawName = rawName.replace(/\s+/g, "_");
-    }
+    if (cat === "booru") rawName = rawName.replace(/\s+/g, "_");
     return rawName;
   }
 
@@ -2419,25 +2819,27 @@
     hoverPillShadow = hoverPillHost.attachShadow({ mode: "open" });
     hoverPillShadow.innerHTML = `
       <style>
-        .pill-wrap { display: inline-flex; gap: 3px; padding-bottom: 4px; }
+        .pill-wrap { display: inline-flex; gap: 4px; padding-bottom: 4px; }
         .pill-btn {
-          background: #18181b; color: #f4f4f5; border: 1px solid #ed2553;
-          border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;
-          cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,0.55);
-          font-family: -apple-system, sans-serif;
+          background: #18181b; color: #f4f4f5; border: 1px solid #d11a46;
+          border-radius: 4px; padding: 3px 8px; min-height: 24px; font-size: 12px; font-weight: 600;
+          cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+          font-family: -apple-system, sans-serif; display: inline-flex; align-items: center; gap: 4px;
         }
-        .pill-btn:hover { background: #2ea043; border-color: #4ade80; color: #fff; }
+        .pill-btn:hover { background: #1f7a34; border-color: #4ade80; color: #ffffff; }
+        .pill-btn:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }
         .pill-btn.add-search { background: #1e3a8a; border-color: #3b82f6; }
+        @media (prefers-reduced-motion: reduce) {
+          .pill-btn { transition: none !important; }
+        }
       </style>
-      <div class="pill-wrap">
-        <button type="button" class="pill-btn add-search" id="search-add-btn" title="Клик: добавить этот тег в строку поиска">🔍+в поиск</button>
-        <button type="button" class="pill-btn" id="collect-btn" title="Клик: закрепить этот тег в любимых чипсах">📌+чипс</button>
+      <div class="pill-wrap" data-theme="${resolveEffectiveTheme()}">
+        <button type="button" class="pill-btn add-search" id="search-add-btn" title="Клик: добавить этот тег в строку поиска">${I.search(12)}<span>+в поиск</span></button>
+        <button type="button" class="pill-btn" id="collect-btn" title="Клик: закрепить этот тег в любимых чипсах">${I.plus(12)}<span>в чипсы</span></button>
       </div>
     `;
 
-    hoverPillHost.addEventListener("mouseenter", () => {
-      clearTimeout(hoverHideTimer);
-    });
+    hoverPillHost.addEventListener("mouseenter", () => clearTimeout(hoverHideTimer));
     hoverPillHost.addEventListener("mouseleave", () => {
       clearTimeout(hoverHideTimer);
       hoverHideTimer = setTimeout(() => {
@@ -2445,10 +2847,7 @@
       }, 200);
     });
 
-    const collectBtn = hoverPillShadow.getElementById("collect-btn");
-    const searchAddBtn = hoverPillShadow.getElementById("search-add-btn");
-
-    searchAddBtn.addEventListener("click", async (e) => {
+    hoverPillShadow.getElementById("search-add-btn").addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (!hoveredTagText) return;
@@ -2470,7 +2869,7 @@
       }
     });
 
-    collectBtn.addEventListener("click", async (e) => {
+    hoverPillShadow.getElementById("collect-btn").addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (!hoveredTagText) return;
@@ -2487,14 +2886,14 @@
 
   function onGlobalMouseDown(e) {
     if (state.pickingElement) return;
-    // In side-docked mode, keep the panel open while interacting with the site's native dropdown!
     if (state.settings.panelMode === "side") return;
     const path = e.composedPath ? e.composedPath() : [];
     if (
       (activeInput && path.includes(activeInput)) ||
       (hostEl && path.includes(hostEl)) ||
       (inbarHost && path.includes(inbarHost)) ||
-      (hoverPillHost && path.includes(hoverPillHost))
+      (hoverPillHost && path.includes(hoverPillHost)) ||
+      (toastEl && path.includes(toastEl))
     ) {
       return;
     }
@@ -2503,16 +2902,13 @@
 
   function onGlobalKeyDown(e) {
     if (!isSiteEnabled()) return;
-    // Alt+S toggles panel visibility/suppression anytime
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === "KeyS" || (e.key && e.key.toLowerCase() === "s"))) {
       e.preventDefault();
       if (!activeInput || !activeInput.isConnected) {
         const found = findSearchInput();
         if (found) attachToInput(found);
       }
-      if (activeInput) {
-        togglePanelSuppression();
-      }
+      if (activeInput) togglePanelSuppression();
     }
   }
 
@@ -2520,14 +2916,11 @@
     if (!isSiteEnabled() || state.pickingElement) return;
     const target = e.target;
     if (!target || (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA")) return;
-    // Re-attach cleanly when an SPA replaces the search input in DOM!
     if (!activeInput || !activeInput.isConnected) {
       const found = findSearchInput();
       if (found) {
         attachToInput(found);
-        if (found === target && !isPanelSuppressed) {
-          openDropdown();
-        }
+        if (found === target && !isPanelSuppressed) openDropdown();
       }
     }
   }
@@ -2563,9 +2956,8 @@
     if (!rawName) return;
     hoveredTagText = rawName;
     const rect = target.getBoundingClientRect();
-    // Position flush with top of tag (no dead gap!) so cursor moves cleanly onto the pill
-    hoverPillHost.style.top = `${Math.max(4, rect.top - 22)}px`;
-    hoverPillHost.style.left = `${Math.min(window.innerWidth - 140, Math.max(4, rect.left))}px`;
+    hoverPillHost.style.top = `${Math.max(4, rect.top - 24)}px`;
+    hoverPillHost.style.left = `${Math.min(window.innerWidth - 155, Math.max(4, rect.left))}px`;
     hoverPillHost.style.display = "block";
   }
 
@@ -2597,6 +2989,10 @@
     document.addEventListener("focusin", onGlobalFocusIn, true);
     window.addEventListener("resize", onGlobalResizeOrScroll);
     window.addEventListener("scroll", onGlobalResizeOrScroll, true);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", onGlobalResizeOrScroll);
+      window.visualViewport.addEventListener("scroll", onGlobalResizeOrScroll);
+    }
     document.addEventListener("mouseover", onGlobalMouseOver);
     document.addEventListener("click", onGlobalPageTagClick, true);
   }
@@ -2609,15 +3005,17 @@
     document.removeEventListener("focusin", onGlobalFocusIn, true);
     window.removeEventListener("resize", onGlobalResizeOrScroll);
     window.removeEventListener("scroll", onGlobalResizeOrScroll, true);
+    if (window.visualViewport) {
+      window.visualViewport.removeEventListener("resize", onGlobalResizeOrScroll);
+      window.visualViewport.removeEventListener("scroll", onGlobalResizeOrScroll);
+    }
     document.removeEventListener("mouseover", onGlobalMouseOver);
     document.removeEventListener("click", onGlobalPageTagClick, true);
   }
 
   function attachToInput(input) {
     if (!input || activeInput === input) return;
-    if (activeInput) {
-      restoreNativeAutocompleteAttr();
-    }
+    if (activeInput) restoreNativeAutocompleteAttr();
     activeInput = input;
     createInbarControls(activeInput);
 
@@ -2645,8 +3043,15 @@
       });
       activeInput.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
-          if (isDropdownOpen) {
-            suppressPanel();
+          if (isDropdownOpen) suppressPanel();
+        } else if (e.key === "ArrowDown" && isDropdownOpen && shadow) {
+          // Direct keyboard entry from search box into dropdown rows (T-01)
+          const firstRow = shadow.querySelector(".nh-cell-main")
+            || shadow.querySelector(".chip-btn")
+            || shadow.querySelector(".mini-btn");
+          if (firstRow) {
+            e.preventDefault();
+            firstRow.focus();
           }
         } else if (e.key === "Enter" && activeInput.value.trim()) {
           recordQueryToHistory(activeInput.value);
@@ -2669,6 +3074,7 @@
     closeDropdown();
     detachGlobalListeners();
     clearTimeout(hoverHideTimer);
+    clearTimeout(confirmClearHistTimer);
     if (inbarHost) { inbarHost.remove(); inbarHost = null; }
     if (hoverPillHost) { hoverPillHost.remove(); hoverPillHost = null; }
     if (activeInput) {
@@ -2706,6 +3112,7 @@
     }
     attachGlobalListeners();
     initPageTagCollector();
+    applyThemeToOverlays();
     if (hoverPillHost && state.settings.pageTagHover === false) {
       hoverPillHost.style.display = "none";
     }
@@ -2716,14 +3123,20 @@
     updateInbarButtons();
     if (isDropdownOpen) {
       positionDropdown();
-      // Do not clobber user's live typing inside inline chip / favorite edit / draft input!
       const isEditingInline = Boolean(state.addingChipInline || state.editingId || state.draftNewFav);
-      if (!isEditingInline) {
-        renderDropdownContent();
-      }
+      if (!isEditingInline) renderDropdownContent();
       syncNativeAutocompleteAttr();
     }
   });
+
+  if (window.matchMedia) {
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", () => {
+        if (state.settings.theme === "auto") applyThemeToOverlays();
+      });
+    }
+  }
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || typeof msg !== "object") return;
@@ -2745,32 +3158,19 @@
     const tag = target.tagName.toLowerCase();
     const candidates = [];
 
-    if (target.id) {
-      candidates.push(`#${CSS.escape(target.id)}`);
-    }
-    if (target.name) {
-      candidates.push(`${tag}[name="${CSS.escape(target.name)}"]`);
-    }
+    if (target.id) candidates.push(`#${CSS.escape(target.id)}`);
+    if (target.name) candidates.push(`${tag}[name="${CSS.escape(target.name)}"]`);
     if (target.classList && target.classList.length > 0) {
-      const escapedClasses = Array.from(target.classList)
-        .filter(Boolean)
-        .map(c => `.${CSS.escape(c)}`)
-        .join("");
-      if (escapedClasses) {
-        candidates.push(`${tag}${escapedClasses}`);
-      }
+      const escapedClasses = Array.from(target.classList).filter(Boolean).map(c => `.${CSS.escape(c)}`).join("");
+      if (escapedClasses) candidates.push(`${tag}${escapedClasses}`);
     }
     const placeholder = target.getAttribute("placeholder");
-    if (placeholder) {
-      candidates.push(`${tag}[placeholder="${CSS.escape(placeholder)}"]`);
-    }
+    if (placeholder) candidates.push(`${tag}[placeholder="${CSS.escape(placeholder)}"]`);
     candidates.push(tag);
 
     for (const sel of candidates) {
       try {
-        if (document.querySelector(sel) === target) {
-          return sel;
-        }
+        if (document.querySelector(sel) === target) return sel;
       } catch (e) {}
     }
     return candidates[0] || tag;
@@ -2779,7 +3179,8 @@
   function startElementPicker() {
     state.pickingElement = true;
     const banner = document.createElement("div");
-    banner.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#ed2553;color:#fff;padding:8px 16px;border-radius:6px;z-index:2147483647;font-family:sans-serif;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,0.4);";
+    banner.setAttribute("role", "alert");
+    banner.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 24px);background:#d11a46;color:#ffffff;padding:8px 16px;border-radius:6px;z-index:2147483647;font-family:sans-serif;font-size:13px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,0.4);text-align:center;";
     banner.textContent = "Кликните на нужное поле поиска на странице (или нажмите Esc для отмены)";
     document.body.appendChild(banner);
 

@@ -26,7 +26,8 @@
     maxFrequentTags: 12,
     showRuTranslations: false,
     panelMode: "below",
-    panelPos: null
+    panelPos: null,
+    theme: "dark"
   };
 
   const DEFAULT_SITE_PROFILES = {
@@ -43,6 +44,17 @@
         { id: "hist_default_1", text: "[SubsPlease] Solo Leveling 1080p", count: 8, lastUsed: 1700000005000 },
         { id: "hist_default_2", text: "[SubsPlease] Frieren 1080p", count: 5, lastUsed: 1700000004000 }
       ],
+      tagStats: {},
+      ignoredTags: []
+    },
+    "sukebei.nyaa.si": {
+      initialized: true,
+      chips: ["Uncensored", "1080p", "HEVC", "English", "Russian", "Batch", "Full Color", "-chinese"],
+      favorites: [
+        { id: "fav_sk_1", text: "Uncensored 1080p", category: "1_1", filter: "0", addedAt: 1700000000006 },
+        { id: "fav_sk_2", text: "English", category: "1_2", filter: "0", addedAt: 1700000000007 }
+      ],
+      history: [],
       tagStats: {},
       ignoredTags: []
     },
@@ -108,6 +120,37 @@
 
   const PROFILE_STORAGE_PREFIX = "profile:";
 
+  // Unified inline SVG icon set (OPT-03) — inherits currentColor, pointer-events:none, crisp at 100%-200%
+  function makeSvg(pathHtml, size = 14, filled = false) {
+    const fillAttr = filled ? 'fill="currentColor" stroke="none"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+    return `<svg class="ss-ico" width="${size}" height="${size}" viewBox="0 0 24 24" ${fillAttr} aria-hidden="true" style="display:inline-block;vertical-align:middle;flex-shrink:0;pointer-events:none;">${pathHtml}</svg>`;
+  }
+
+  const ICONS = {
+    search: (s = 13) => makeSvg('<circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/>', s),
+    star: (s = 14) => makeSvg('<polygon points="12 2.5 15 8.6 21.7 9.6 16.8 14.3 18 21 12 17.8 6 21 7.2 14.3 2.3 9.6 9 8.6 12 2.5"/>', s),
+    starFilled: (s = 14) => makeSvg('<polygon points="12 2.5 15 8.6 21.7 9.6 16.8 14.3 18 21 12 17.8 6 21 7.2 14.3 2.3 9.6 9 8.6 12 2.5"/>', s, true),
+    close: (s = 13) => makeSvg('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>', s),
+    edit: (s = 13) => makeSvg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>', s),
+    append: (s = 13) => makeSvg('<line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/>', s),
+    settings: (s = 13) => makeSvg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>', s),
+    chevronUp: (s = 12) => makeSvg('<polyline points="18 15 12 9 6 15"/>', s),
+    chevronDown: (s = 12) => makeSvg('<polyline points="6 9 12 15 18 9"/>', s),
+    sideDock: (s = 13) => makeSvg('<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="14" y1="4" x2="14" y2="20"/>', s),
+    dockBelow: (s = 13) => makeSvg('<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/>', s),
+    hide: (s = 13) => makeSvg('<line x1="5" y1="12" x2="19" y2="12"/>', s),
+    backspace: (s = 13) => makeSvg('<path d="M21 6H9l-6 6 6 6h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1Z"/><line x1="17" y1="9.5" x2="12" y2="14.5"/><line x1="12" y1="9.5" x2="17" y2="14.5"/>', s),
+    clock: (s = 13) => makeSvg('<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>', s),
+    plus: (s = 13) => makeSvg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>', s),
+    trash: (s = 13) => makeSvg('<polyline points="3 6 5 6 21 6"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6"/>', s),
+    undo: (s = 13) => makeSvg('<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>', s),
+    download: (s = 13) => makeSvg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>', s),
+    upload: (s = 13) => makeSvg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>', s),
+    target: (s = 13) => makeSvg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/>', s),
+    drag: (s = 13) => makeSvg('<circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>', s, true),
+    reset: (s = 12) => makeSvg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/>', s)
+  };
+
   function clone(obj) {
     return JSON.parse(JSON.stringify(obj));
   }
@@ -118,6 +161,10 @@
 
   function getProfileKey(hostname) {
     const host = cleanHostname(hostname);
+    // Dedicated profile for sukebei.nyaa.si (T-14 / Q-2), checked BEFORE general *.nyaa.si!
+    if (host === "sukebei.nyaa.si" || host.endsWith(".sukebei.nyaa.si") || host === "sukebei.nyaa.land" || host.endsWith(".sukebei.nyaa.land")) {
+      return "sukebei.nyaa.si";
+    }
     if (host === "nyaa.si" || host === "nyaa.land" || host.endsWith(".nyaa.si") || host.endsWith(".nyaa.land")) {
       return "nyaa.si";
     }
@@ -133,17 +180,26 @@
 
   function getSiteCategory(profileKey) {
     const key = String(profileKey || "").toLowerCase();
-    if (key === "nyaa.si" || key.includes("sukebei")) return "nyaa";
+    if (key === "sukebei.nyaa.si" || key.includes("sukebei")) return "sukebei";
+    if (key === "nyaa.si") return "nyaa";
     if (key.includes("exhentai") || key.includes("e-hentai")) return "exhentai";
     if (key.includes("nhentai") || key.includes("hitomi") || key.includes("pururin")) return "nhentai";
     if (key.includes("booru") || key.includes("rule34") || key.includes("yande") || key.includes("konachan")) return "booru";
     return "all";
   }
 
+  function hasNyaaSelects(profileKey) {
+    const key = String(profileKey || "").toLowerCase();
+    return key === "nyaa.si" || key === "sukebei.nyaa.si";
+  }
+
   function getDefaultProfileForKey(key) {
     const normKey = String(key || "").toLowerCase();
     if (DEFAULT_SITE_PROFILES[normKey]) {
       return clone(DEFAULT_SITE_PROFILES[normKey]);
+    }
+    if (normKey.includes("sukebei")) {
+      return clone(DEFAULT_SITE_PROFILES["sukebei.nyaa.si"]);
     }
     if (normKey.includes("gelbooru")) {
       return clone(DEFAULT_SITE_PROFILES["gelbooru.com"]);
@@ -173,6 +229,28 @@
 
   function normalizeQueryKey(str) {
     return normalizeQueryText(str).toLowerCase();
+  }
+
+  // Clean word-boundary truncation without dangling "(" before "…" (T-12)
+  function truncateByWord(str, maxLen = 22) {
+    const s = String(str || "").trim();
+    if (!s || s.length <= maxLen) return s;
+    // Prefer stripping trailing parenthetical explanation first if it makes string fit cleanly
+    const withoutParen = s.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (withoutParen && withoutParen.length <= maxLen) return withoutParen;
+    let cut = s.slice(0, maxLen);
+    const lastSpace = cut.lastIndexOf(" ");
+    if (lastSpace >= Math.floor(maxLen * 0.55)) {
+      cut = cut.slice(0, lastSpace);
+    }
+    // Strip dangling punctuation or unclosed opening parenthesis
+    cut = cut.replace(/[\s(/,\-–—:]+$/, "");
+    const openCount = (cut.match(/\(/g) || []).length;
+    const closeCount = (cut.match(/\)/g) || []).length;
+    if (openCount > closeCount) {
+      cut = cut.replace(/\([^)]*$/, "").replace(/[\s/,\-–—:]+$/, "");
+    }
+    return cut ? `${cut}…` : `${s.slice(0, maxLen - 1)}…`;
   }
 
   function isDomainEnabled(hostname, enabledDomains, disabledDomains) {
@@ -388,6 +466,7 @@
         return { ok: false, error: "Поле settings должно быть объектом." };
       }
       const s = parsed.settings;
+      const validTheme = s.theme === "light" || s.theme === "auto" || s.theme === "dark" ? s.theme : DEFAULT_SETTINGS.theme;
       cleaned.settings = {
         ...DEFAULT_SETTINGS,
         pageTagHover: s.pageTagHover !== false,
@@ -396,7 +475,8 @@
         panelMode: s.panelMode === "side" ? "side" : "below",
         panelPos: s.panelPos && typeof s.panelPos === "object" && Number.isFinite(Number(s.panelPos.x)) && Number.isFinite(Number(s.panelPos.y))
           ? { x: Number(s.panelPos.x), y: Number(s.panelPos.y) }
-          : null
+          : null,
+        theme: validTheme
       };
     }
 
@@ -535,20 +615,23 @@
     return parsedTags.slice(0, 100000);
   }
 
-  root.SmartSearchShared = {
+  const exported = {
     DEFAULT_ENABLED_DOMAINS,
     DEFAULT_BLOCK_LAYOUT,
     DEFAULT_SETTINGS,
     DEFAULT_SITE_PROFILES,
     PROFILE_STORAGE_PREFIX,
+    ICONS,
     clone,
     cleanHostname,
     getProfileKey,
     getProfileStorageKey,
     getSiteCategory,
+    hasNyaaSelects,
     getDefaultProfileForKey,
     normalizeQueryText,
     normalizeQueryKey,
+    truncateByWord,
     isDomainEnabled,
     normalizeBlockLayout,
     isBrokenNamespaceChip,
@@ -557,4 +640,9 @@
     parseCsvLine,
     parseExternalTagFile
   };
+
+  root.SmartSearchShared = exported;
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = exported;
+  }
 })(typeof globalThis !== "undefined" ? globalThis : self);

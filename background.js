@@ -3,6 +3,19 @@ importScripts("shared.js");
 const S = self.SmartSearchShared;
 
 let writeQueue = Promise.resolve();
+let builtinDbCache = null;
+
+async function getBuiltinTagDb() {
+  if (builtinDbCache) return builtinDbCache;
+  try {
+    const url = chrome.runtime.getURL("data/tags_db.json");
+    const resp = await fetch(url);
+    builtinDbCache = await resp.json();
+  } catch (e) {
+    builtinDbCache = { nyaa: [], booru: [], hentai: [] };
+  }
+  return builtinDbCache;
+}
 
 function enqueueWrite(task) {
   const next = writeQueue.then(task, task);
@@ -86,7 +99,7 @@ async function collectAllProfilesFromStorage() {
 async function buildExportSnapshot() {
   const { all, profiles } = await collectAllProfilesFromStorage();
   return {
-    version: "3.5.0",
+    version: "3.6.0",
     enabledDomains: Array.isArray(all.enabledDomains) ? all.enabledDomains : S.clone(S.DEFAULT_ENABLED_DOMAINS),
     disabledDomains: Array.isArray(all.disabledDomains) ? all.disabledDomains : [],
     siteProfiles: profiles,
@@ -213,17 +226,46 @@ async function handleProfileOp(profileKey, op, payload = {}) {
     if (op === "REMOVE_FAVORITE") {
       const targetId = payload.id;
       const targetKey = payload.text ? S.normalizeQueryKey(payload.text) : "";
-      const before = profile.favorites.length;
-      profile.favorites = profile.favorites.filter(f => {
-        if (targetId && f.id === targetId) return false;
-        if (!targetId && targetKey && S.normalizeQueryKey(f.text) === targetKey) return false;
-        return true;
-      });
-      if (profile.favorites.length === before) {
+      let removedItem = null;
+      let removedIndex = -1;
+      const nextFavs = [];
+      for (let i = 0; i < profile.favorites.length; i++) {
+        const f = profile.favorites[i];
+        const match = (targetId && f.id === targetId) || (!targetId && targetKey && S.normalizeQueryKey(f.text) === targetKey);
+        if (match && !removedItem) {
+          removedItem = { ...f };
+          removedIndex = i;
+        } else {
+          nextFavs.push(f);
+        }
+      }
+      if (!removedItem) {
         return { ok: true, removed: false, profile };
       }
+      profile.favorites = nextFavs;
       const saved = await writeProfile(key, profile);
-      return { ok: true, removed: true, profile: saved };
+      return { ok: true, removed: true, removedItem, removedIndex, profile: saved };
+    }
+
+    if (op === "RESTORE_FAVORITE") {
+      const item = payload.item;
+      if (!item || typeof item.text !== "string") return { ok: false, error: "Invalid restore item", profile };
+      const normKey = S.normalizeQueryKey(item.text);
+      if (profile.favorites.some(f => S.normalizeQueryKey(f.text) === normKey)) {
+        return { ok: true, restored: false, profile };
+      }
+      const idx = Number.isInteger(payload.index) && payload.index >= 0
+        ? Math.min(payload.index, profile.favorites.length)
+        : 0;
+      profile.favorites.splice(idx, 0, {
+        id: typeof item.id === "string" && item.id ? item.id : makeUniqueId("fav"),
+        text: S.normalizeQueryText(item.text),
+        category: typeof item.category === "string" ? item.category : "",
+        filter: typeof item.filter === "string" ? item.filter : "",
+        addedAt: Number.isFinite(Number(item.addedAt)) ? Number(item.addedAt) : Date.now()
+      });
+      const saved = await writeProfile(key, profile);
+      return { ok: true, restored: true, profile: saved };
     }
 
     if (op === "EDIT_FAVORITE") {
@@ -513,6 +555,13 @@ async function handleRollbackImport() {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== "object") return false;
+
+  if (msg.type === "GET_BUILTIN_TAG_DB") {
+    getBuiltinTagDb()
+      .then(db => sendResponse({ ok: true, db }))
+      .catch(err => sendResponse({ ok: false, error: err?.message || String(err) }));
+    return true;
+  }
 
   if (msg.type === "PROFILE_OP") {
     handleProfileOp(msg.profileKey, msg.op, msg.payload)

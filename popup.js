@@ -1,22 +1,68 @@
 const S = window.SmartSearchShared;
+const I = S.ICONS;
 
 let currentHost = "";
 let currentProfileKey = "";
 let activeTabId = null;
 let currentLayout = S.clone(S.DEFAULT_BLOCK_LAYOUT);
 let statusTimer = null;
+let clearDbConfirmTimer = null;
+let confirmingClearDb = false;
+
+function applyThemeToPopup(theme) {
+  const mode = theme === "light" || theme === "auto" ? theme : "dark";
+  document.documentElement.setAttribute("data-theme", mode);
+  document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.themeChoice === mode));
+  });
+}
+
+function hydrateStaticIcons() {
+  const setBtn = (id, iconHtml, label) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = `${iconHtml}<span>${label}</span>`;
+  };
+  setBtn("pick-input-btn", I.target(14), "Указать строку поиска кликом");
+  setBtn("constructor-title", I.settings(14), "Конструктор блоков");
+  setBtn("reset-layout-btn", I.reset(12), "Сбросить");
+  setBtn("import-tagdb-btn", I.upload(13), "Загрузить теги");
+  setBtn("clear-tagdb-btn", I.trash(13), "Очистить базу");
+  setBtn("export-btn", I.download(13), "Экспорт");
+  setBtn("import-btn", I.upload(13), "Импорт");
+  setBtn("rollback-btn", I.undo(13), "Откатить последний импорт");
+}
 
 function showStatus(text, isError = false) {
   const el = document.getElementById("status-msg");
   if (!el) return;
   el.textContent = text;
   el.classList.toggle("error", Boolean(isError));
-  el.style.display = "block";
+  el.classList.add("visible");
   clearTimeout(statusTimer);
   statusTimer = setTimeout(() => {
-    el.style.display = "none";
-  }, isError ? 5000 : 2800);
+    el.classList.remove("visible");
+  }, isError ? 5200 : 2800);
 }
+
+function switchTab(tabName) {
+  const isSite = tabName === "site";
+  document.getElementById("tab-btn-site").setAttribute("aria-selected", String(isSite));
+  document.getElementById("tab-btn-data").setAttribute("aria-selected", String(!isSite));
+  document.getElementById("panel-site").hidden = !isSite;
+  document.getElementById("panel-data").hidden = isSite;
+}
+
+document.getElementById("tab-btn-site").addEventListener("click", () => switchTab("site"));
+document.getElementById("tab-btn-data").addEventListener("click", () => switchTab("data"));
+document.querySelector(".tabs").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    e.preventDefault();
+    const isSite = document.getElementById("tab-btn-site").getAttribute("aria-selected") === "true";
+    const next = isSite ? "data" : "site";
+    switchTab(next);
+    document.getElementById(next === "site" ? "tab-btn-site" : "tab-btn-data").focus();
+  }
+});
 
 function renderBlockList() {
   const container = document.getElementById("block-list");
@@ -25,11 +71,11 @@ function renderBlockList() {
     <div class="block-item">
       <label>
         <input type="checkbox" data-id="${b.id}" ${b.enabled ? "checked" : ""}>
-        <span style="color:${b.enabled ? "#fff" : "#777"};">${idx + 1}. ${b.label}</span>
+        <span style="color:${b.enabled ? "var(--text-strong)" : "var(--disabled-label)"};">${idx + 1}. ${b.label}</span>
       </label>
-      <div>
-        <button type="button" class="arr-btn" data-idx="${idx}" data-dir="-1" ${idx === 0 ? "disabled" : ""}>▲</button>
-        <button type="button" class="arr-btn" data-idx="${idx}" data-dir="1" ${idx === currentLayout.length - 1 ? "disabled" : ""}>▼</button>
+      <div class="block-arrows">
+        <button type="button" class="arr-btn" data-idx="${idx}" data-dir="-1" aria-label="Поднять блок «${b.label}» выше" ${idx === 0 ? "disabled" : ""}>${I.chevronUp(12)}</button>
+        <button type="button" class="arr-btn" data-idx="${idx}" data-dir="1" aria-label="Опустить блок «${b.label}» ниже" ${idx === currentLayout.length - 1 ? "disabled" : ""}>${I.chevronDown(12)}</button>
       </div>
     </div>
   `).join("");
@@ -96,6 +142,7 @@ async function initPopup() {
   const disabledDomains = Array.isArray(data.disabledDomains) ? data.disabledDomains : [];
   const settings = { ...S.DEFAULT_SETTINGS, ...(data.settings && typeof data.settings === "object" ? data.settings : {}) };
   currentLayout = S.normalizeBlockLayout(data.blockLayout);
+  applyThemeToPopup(settings.theme);
   renderBlockList();
 
   document.getElementById("hover-collect-toggle").checked = settings.pageTagHover !== false;
@@ -107,7 +154,7 @@ async function initPopup() {
 
   const rollbackBtn = document.getElementById("rollback-btn");
   if (rollbackBtn) {
-    rollbackBtn.style.display = data.lastAutoBackup && data.lastAutoBackup.snapshot ? "block" : "none";
+    rollbackBtn.style.display = data.lastAutoBackup && data.lastAutoBackup.snapshot ? "inline-flex" : "none";
   }
 
   if (currentHost) {
@@ -118,6 +165,19 @@ async function initPopup() {
       : "Выключено на этом сайте";
   }
 }
+
+document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    const theme = btn.dataset.themeChoice;
+    applyThemeToPopup(theme);
+    await chrome.runtime.sendMessage({
+      type: "UPDATE_SETTINGS",
+      patch: { theme }
+    });
+    const labels = { dark: "Тёмная тема", light: "Светлая тема", auto: "Авто-тема (как в системе)" };
+    showStatus(`Включена: ${labels[theme] || theme}`);
+  });
+});
 
 document.getElementById("reset-layout-btn").addEventListener("click", async () => {
   currentLayout = S.clone(S.DEFAULT_BLOCK_LAYOUT);
@@ -158,7 +218,7 @@ document.getElementById("ru-translate-toggle").addEventListener("change", async 
     type: "UPDATE_SETTINGS",
     patch: { showRuTranslations: e.target.checked }
   });
-  showStatus(e.target.checked ? "Русский перевод на кнопках включён" : "Русский перевод только во всплывающей подсказке");
+  showStatus(e.target.checked ? "Русский перевод на кнопках включён" : "Перевод только во всплывающей подсказке");
 });
 
 document.getElementById("side-mode-toggle").addEventListener("change", async (e) => {
@@ -211,7 +271,29 @@ document.getElementById("import-tagdb-file").addEventListener("change", (e) => {
   reader.readAsText(file);
 });
 
+// Two-step confirmation for destructive database clear (T-08)
+function resetClearDbConfirm() {
+  confirmingClearDb = false;
+  clearTimeout(clearDbConfirmTimer);
+  const btn = document.getElementById("clear-tagdb-btn");
+  if (btn) {
+    btn.classList.remove("confirming");
+    btn.innerHTML = `${I.trash(13)}<span>Очистить базу</span>`;
+  }
+}
+
 document.getElementById("clear-tagdb-btn").addEventListener("click", async () => {
+  const btn = document.getElementById("clear-tagdb-btn");
+  if (!confirmingClearDb) {
+    confirmingClearDb = true;
+    btn.classList.add("confirming");
+    btn.innerHTML = `${I.trash(13)}<span>Точно очистить?</span>`;
+    showStatus("Нажмите ещё раз в течение 4 сек., чтобы очистить базу", true);
+    clearTimeout(clearDbConfirmTimer);
+    clearDbConfirmTimer = setTimeout(resetClearDbConfirm, 4000);
+    return;
+  }
+  resetClearDbConfirm();
   await chrome.storage.local.remove("customTagDatabase");
   document.getElementById("custom-db-count").textContent = "0 тегов";
   showStatus("Внешняя база тегов очищена");
@@ -279,4 +361,5 @@ document.getElementById("rollback-btn").addEventListener("click", async () => {
   }
 });
 
+hydrateStaticIcons();
 initPopup();

@@ -1,249 +1,574 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Smart Search Favorites</title>
   <style>
+    :root,
+    :root[data-theme="dark"] {
+      --bg: #1a1a1a;
+      --surface: #242424;
+      --surface-2: #2b2b2b;
+      --surface-hover: #363636;
+      --border: #383838;
+      --divider: #2c2c2c;
+      --text: #ececec;
+      --text-strong: #ffffff;
+      --muted: #a3a3a3;
+      --disabled-label: #a1a1aa;
+      --accent: #d11a46;
+      --accent-hover: #b8143b;
+      --accent-text: #ffffff;
+      --link: #93c5fd;
+      --warn-bg: #352915;
+      --warn-border: #8a6423;
+      --warn-text: #fcd34d;
+      --danger-hover-bg: #4a1c26;
+      --danger-hover-text: #ff99af;
+      --danger-hover-border: #8c2d42;
+      --switch-off: #4b5563;
+      --switch-on: #1f7a34;
+      --status-bg: #141414;
+      --status-ok: #4ade80;
+      --status-err: #f87171;
+      --focus: #60a5fa;
+    }
+
+    :root[data-theme="light"] {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --surface-hover: #e2e8f0;
+      --border: #cbd5e1;
+      --divider: #e2e8f0;
+      --text: #1e293b;
+      --text-strong: #0f172a;
+      --muted: #475569;
+      --disabled-label: #475569;
+      --accent: #c81440;
+      --accent-hover: #a60f35;
+      --accent-text: #ffffff;
+      --link: #1d4ed8;
+      --warn-bg: #fef3c7;
+      --warn-border: #d97706;
+      --warn-text: #92400e;
+      --danger-hover-bg: #fee2e2;
+      --danger-hover-text: #991b1b;
+      --danger-hover-border: #dc2626;
+      --switch-off: #94a3b8;
+      --switch-on: #166534;
+      --status-bg: #ffffff;
+      --status-ok: #15803d;
+      --status-err: #b91c1c;
+      --focus: #2563eb;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root[data-theme="auto"] {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-2: #f1f5f9;
+        --surface-hover: #e2e8f0;
+        --border: #cbd5e1;
+        --divider: #e2e8f0;
+        --text: #1e293b;
+        --text-strong: #0f172a;
+        --muted: #475569;
+        --disabled-label: #475569;
+        --accent: #c81440;
+        --accent-hover: #a60f35;
+        --accent-text: #ffffff;
+        --link: #1d4ed8;
+        --warn-bg: #fef3c7;
+        --warn-border: #d97706;
+        --warn-text: #92400e;
+        --danger-hover-bg: #fee2e2;
+        --danger-hover-text: #991b1b;
+        --danger-hover-border: #dc2626;
+        --switch-off: #94a3b8;
+        --switch-on: #166534;
+        --status-bg: #ffffff;
+        --status-ok: #15803d;
+        --status-err: #b91c1c;
+        --focus: #2563eb;
+      }
+    }
+
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
+    html {
       width: 380px;
-      background: #1a1a1a;
-      color: #e5e5e5;
+      max-width: 100%;
+      background: var(--bg);
+    }
+    body {
+      margin: 0 auto;
+      width: 100%;
+      max-width: 560px;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       font-size: 13px;
+      line-height: 1.35;
+      overflow-x: hidden;
     }
+
+    button:focus-visible,
+    input:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 11px 14px;
-      background: #242424;
-      border-bottom: 1px solid #333;
+      gap: 8px;
+      padding: 9px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       font-weight: 700;
       font-size: 14px;
-      color: #fff;
+      color: var(--text-strong);
+      min-width: 0;
     }
     .brand-dot {
-      width: 10px;
-      height: 10px;
+      width: 9px;
+      height: 9px;
       border-radius: 50%;
-      background: #ed2553;
-      box-shadow: 0 0 8px #ed2553;
+      background: var(--accent);
+      flex-shrink: 0;
     }
+    .version-tag {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Two compact tabs (Q-1 Variant A) */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 4px 8px 0;
+      gap: 6px;
+    }
+    .tab-btn {
+      appearance: none;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 7px 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      min-height: 32px;
+      transition: color 0.12s, border-color 0.12s;
+    }
+    .tab-btn:hover { color: var(--text-strong); }
+    .tab-btn[aria-selected="true"] {
+      color: var(--text-strong);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab-panel { display: block; }
+    .tab-panel[hidden] { display: none; }
+
     .section {
-      padding: 10px 14px;
-      border-bottom: 1px solid #2c2c2c;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--divider);
     }
+    .section:last-of-type { border-bottom: none; }
+
     .toggle-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
     }
+    .toggle-row + .toggle-row { margin-top: 7px; }
+    .toggle-text { min-width: 0; flex: 1; }
     .domain-label {
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 600;
-      color: #fff;
-      word-break: break-all;
+      color: var(--text-strong);
+      overflow-wrap: anywhere;
+    }
+    .setting-title {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
     }
     .sub-label {
-      font-size: 11.5px;
-      color: #999;
-      margin-top: 2px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 1px;
+      overflow-wrap: anywhere;
     }
+
     .switch {
       position: relative;
       display: inline-block;
       width: 42px;
-      height: 22px;
+      height: 24px;
       flex-shrink: 0;
     }
-    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch input {
+      position: absolute;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      cursor: pointer;
+    }
     .slider {
       position: absolute;
       cursor: pointer;
       inset: 0;
-      background-color: #3f3f46;
-      transition: .2s;
+      background-color: var(--switch-off);
+      transition: background-color 0.18s;
       border-radius: 24px;
+      pointer-events: none;
     }
     .slider:before {
       position: absolute;
       content: "";
-      height: 16px;
-      width: 16px;
+      height: 18px;
+      width: 18px;
       left: 3px;
       bottom: 3px;
-      background-color: white;
-      transition: .2s;
+      background-color: #ffffff;
+      transition: transform 0.18s;
       border-radius: 50%;
     }
-    input:checked + .slider { background-color: #2ea043; }
-    input:checked + .slider:before { transform: translateX(20px); }
+    .switch input:checked + .slider { background-color: var(--switch-on); }
+    .switch input:checked + .slider:before { transform: translateX(18px); }
+    .switch input:focus-visible + .slider {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+    .switch input:disabled { cursor: not-allowed; }
+    .switch input:disabled + .slider { opacity: 0.45; }
 
     .btn-full {
       width: 100%;
-      background: #2b2b2b;
-      color: #ddd;
-      border: 1px solid #3f3f3f;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
       border-radius: 5px;
       padding: 6px 10px;
-      font-size: 12px;
+      min-height: 30px;
+      font-size: 12.5px;
+      font-family: inherit;
       cursor: pointer;
       margin-top: 7px;
-      text-align: center;
-      transition: background 0.12s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .btn-full:hover { background: #383838; color: #fff; }
+    .btn-full:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-strong); }
     .btn-full:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-danger:hover { background: #4a1c26; color: #ff809b; border-color: #7a293b; }
-    .btn-warn { background: #352915; border-color: #6b4c1b; color: #fcd34d; }
-    .btn-warn:hover { background: #4a391b; color: #fff3d1; }
+    .btn-danger:hover:not(:disabled),
+    .btn-danger.confirming {
+      background: var(--danger-hover-bg);
+      color: var(--danger-hover-text);
+      border-color: var(--danger-hover-border);
+      font-weight: 600;
+    }
+    .btn-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+      font-weight: 600;
+    }
+    .btn-warn:hover:not(:disabled) { filter: brightness(1.08); }
 
-    /* Block Constructor in Popup */
+    .sec-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sec-title {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--link);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .sec-title.neutral { color: var(--text-strong); }
+    .link-btn {
+      appearance: none;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 3px 6px;
+      min-height: 24px;
+      font-size: 12px;
+      font-family: inherit;
+      color: var(--warn-text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .link-btn:hover { background: var(--surface-2); border-color: var(--border); }
+
+    /* Block Constructor */
     .block-list {
       margin-top: 6px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
     }
     .block-item {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: #232327;
-      border: 1px solid #333;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 4px;
-      padding: 4px 8px;
+      padding: 2px 6px;
+      min-height: 28px;
       font-size: 12px;
     }
     .block-item label {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       cursor: pointer;
       flex: 1;
+      min-width: 0;
+    }
+    .block-item label span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .block-arrows {
+      display: inline-flex;
+      gap: 3px;
+      flex-shrink: 0;
     }
     .arr-btn {
-      background: #2e2e34;
-      color: #ccc;
-      border: 1px solid #444;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
       border-radius: 3px;
-      width: 22px;
-      height: 20px;
-      font-size: 10px;
+      width: 24px;
+      height: 24px;
+      font-size: 12px;
       cursor: pointer;
       padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
-    .arr-btn:hover { background: #444; color: #fff; }
+    .arr-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-strong); }
+    .arr-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    /* Segmented theme selector (OPT-01) */
+    .theme-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 7px;
+    }
+    .theme-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 6px 8px;
+      min-height: 30px;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .theme-btn:hover { background: var(--surface-hover); }
+    .theme-btn[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
 
     .actions-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
-    .status-msg {
-      font-size: 11.5px;
-      color: #4ade80;
-      margin-top: 6px;
+    .actions-grid > *,
+    .theme-group > *,
+    .tabs > * { min-width: 0; }
+
+    @media (max-width: 260px) {
+      .theme-group,
+      .actions-grid { grid-template-columns: 1fr; }
+      .tabs { grid-template-columns: 1fr; }
+      .btn-full { white-space: normal; }
+    }
+
+    /* Sticky status bar — ALWAYS visible inside 600px viewport! (T-03) */
+    .status-bar {
+      position: sticky;
+      bottom: 0;
+      z-index: 20;
+      background: var(--status-bg);
+      border-top: 1px solid var(--border);
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--status-ok);
       display: none;
       line-height: 1.35;
     }
-    .status-msg.error {
-      color: #f87171;
+    .status-bar.visible { display: block; }
+    .status-bar.error { color: var(--status-err); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+
+    @media (forced-colors: active) {
+      .switch .slider { border: 2px solid ButtonText; }
+      .switch input:checked + .slider { border-color: Highlight; background: Highlight; }
+      .tab-btn[aria-selected="true"] { border-bottom-color: Highlight; }
+      .theme-btn[aria-pressed="true"] { border: 2px solid Highlight; }
     }
   </style>
 </head>
 <body>
   <div class="header">
     <div class="brand">
-      <span class="brand-dot"></span>
+      <span class="brand-dot" aria-hidden="true"></span>
       <span>Smart Search Bar</span>
     </div>
-    <span style="font-size:11px;color:#888;">v3.5 • nhentai Style</span>
+    <span class="version-tag">v3.6</span>
   </div>
 
-  <div class="section">
-    <div class="toggle-row">
-      <div>
-        <div class="domain-label" id="current-domain">Загрузка...</div>
-        <div class="sub-label" id="domain-status">Проверка вкладки...</div>
+  <div class="tabs" role="tablist" aria-label="Разделы настроек">
+    <button type="button" class="tab-btn" id="tab-btn-site" role="tab" aria-selected="true" aria-controls="panel-site">Сайт и блоки</button>
+    <button type="button" class="tab-btn" id="tab-btn-data" role="tab" aria-selected="false" aria-controls="panel-data">Тема, базы и бэкап</button>
+  </div>
+
+  <div id="panel-site" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-site">
+    <div class="section">
+      <div class="toggle-row">
+        <div class="toggle-text">
+          <div class="domain-label" id="current-domain">Загрузка...</div>
+          <div class="sub-label" id="domain-status">Проверка вкладки...</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="site-toggle" aria-label="Включить расширение на этом сайте">
+          <span class="slider"></span>
+        </label>
       </div>
-      <label class="switch">
-        <input type="checkbox" id="site-toggle">
-        <span class="slider"></span>
-      </label>
+      <button type="button" class="btn-full" id="pick-input-btn">Указать строку поиска кликом</button>
+
+      <div class="toggle-row" style="margin-top:8px;">
+        <div class="toggle-text">
+          <div class="setting-title">Панель сбоку (не перекрывать меню сайта)</div>
+          <div class="sub-label">Сдвиг в сторону • скрыть: Esc / Alt+S</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="side-mode-toggle" aria-label="Открывать панель сбоку">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-text">
+          <div class="setting-title">Русский перевод на кнопках</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="ru-translate-toggle" aria-label="Показывать русский перевод на кнопках">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-text">
+          <div class="setting-title">Сбор тегов со страниц (+)</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="hover-collect-toggle" checked aria-label="Сбор тегов со страниц при наведении">
+          <span class="slider"></span>
+        </label>
+      </div>
     </div>
-    <button class="btn-full" id="pick-input-btn">🎯 Указать строку поиска кликом</button>
-    <div class="toggle-row" style="margin-top:8px;">
-      <div>
-        <div style="font-size:12.5px;font-weight:500;color:#ddd;">Панель сбоку (не перекрывать меню сайта)</div>
-        <div class="sub-label">Сдвигает окно в сторону • или Alt+S / «Скрыть»</div>
+
+    <div class="section">
+      <div class="sec-hdr">
+        <span class="sec-title" id="constructor-title">Конструктор блоков</span>
+        <button type="button" class="link-btn" id="reset-layout-btn" aria-label="Сбросить порядок и состав блоков по умолчанию">Сбросить</button>
       </div>
-      <label class="switch">
-        <input type="checkbox" id="side-mode-toggle">
-        <span class="slider"></span>
-      </label>
-    </div>
-    <div class="toggle-row" style="margin-top:8px;">
-      <div>
-        <div style="font-size:12.5px;font-weight:500;color:#ddd;">Русский перевод на кнопках</div>
-        <div class="sub-label">Показывать подсказку перевода прямо на чипсах</div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="ru-translate-toggle">
-        <span class="slider"></span>
-      </label>
-    </div>
-    <div class="toggle-row" style="margin-top:8px;">
-      <div>
-        <div style="font-size:12.5px;font-weight:500;color:#ddd;">Сбор тегов со страниц (+)</div>
-        <div class="sub-label">Кнопки при наведении на теги галереи</div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="hover-collect-toggle" checked>
-        <span class="slider"></span>
-      </label>
+      <div class="block-list" id="block-list"></div>
     </div>
   </div>
 
-  <div class="section">
-    <div style="display:flex;justify-content:space-between;align-items:center;">
-      <span style="font-weight:600;color:#60a5fa;">⚙️ Конструктор отображаемых блоков</span>
-      <span style="font-size:11px;color:#f5b942;cursor:pointer;" id="reset-layout-btn">↺ Сбросить</span>
+  <div id="panel-data" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-data" hidden>
+    <div class="section">
+      <div class="sec-hdr">
+        <span class="sec-title neutral">Тема оформления</span>
+      </div>
+      <div class="sub-label">Применяется к меню расширения и выпадающей панели на сайтах:</div>
+      <div class="theme-group" role="group" aria-label="Выбор темы оформления">
+        <button type="button" class="theme-btn" data-theme-choice="dark" aria-pressed="true">Тёмная</button>
+        <button type="button" class="theme-btn" data-theme-choice="light" aria-pressed="false">Светлая</button>
+        <button type="button" class="theme-btn" data-theme-choice="auto" aria-pressed="false">Авто</button>
+      </div>
     </div>
-    <div class="sub-label">Включайте нужные блоки и меняйте их строчки (▲/▼):</div>
-    <div class="block-list" id="block-list"></div>
+
+    <div class="section">
+      <div class="sec-hdr">
+        <span class="sec-title neutral">Внешняя база тегов</span>
+        <span class="version-tag" id="custom-db-count">0 тегов</span>
+      </div>
+      <div class="sub-label">Поддерживаются CSV (Danbooru) и JSON (включая EhTagTranslation):</div>
+      <div class="actions-grid">
+        <button type="button" class="btn-full" id="import-tagdb-btn">Загрузить теги</button>
+        <button type="button" class="btn-full btn-danger" id="clear-tagdb-btn">Очистить базу</button>
+      </div>
+      <input type="file" id="import-tagdb-file" accept=".csv,.json,.txt" style="display:none;">
+    </div>
+
+    <div class="section">
+      <div class="sec-hdr">
+        <span class="sec-title neutral">Резервная копия профилей (.json)</span>
+      </div>
+      <div class="sub-label">Экспорт сохраняет все профили сайтов, блоки и настройки:</div>
+      <div class="actions-grid">
+        <button type="button" class="btn-full" id="export-btn">Экспорт</button>
+        <button type="button" class="btn-full" id="import-btn">Импорт</button>
+      </div>
+      <button type="button" class="btn-full btn-warn" id="rollback-btn" style="display:none;">Откатить последний импорт</button>
+      <input type="file" id="import-file" accept=".json" style="display:none;">
+    </div>
   </div>
 
-  <div class="section">
-    <div style="display:flex;justify-content:space-between;align-items:center;">
-      <span style="font-weight:600;color:#ccc;">📚 Внешняя база тегов</span>
-      <span style="font-size:11px;color:#888;" id="custom-db-count">0 тегов</span>
-    </div>
-    <div class="actions-grid">
-      <button class="btn-full" id="import-tagdb-btn" style="margin-top:6px;">⬆ Загрузить теги</button>
-      <button class="btn-full btn-danger" id="clear-tagdb-btn" style="margin-top:6px;">🗑 Очистить базу</button>
-    </div>
-    <input type="file" id="import-tagdb-file" accept=".csv,.json,.txt" style="display:none;">
-  </div>
-
-  <div class="section" style="border-bottom:none;">
-    <div style="font-weight:600;color:#ccc;margin-bottom:4px;">Резервная копия профилей (.json)</div>
-    <div class="actions-grid">
-      <button class="btn-full" id="export-btn" style="margin-top:4px;">⬇ Экспорт</button>
-      <button class="btn-full" id="import-btn" style="margin-top:4px;">⬆ Импорт</button>
-    </div>
-    <button class="btn-full btn-warn" id="rollback-btn" style="display:none;">↩ Откатить последний импорт</button>
-    <input type="file" id="import-file" accept=".json" style="display:none;">
-    <div class="status-msg" id="status-msg">Сохранено!</div>
-  </div>
+  <div class="status-bar" id="status-msg" role="status" aria-live="polite"></div>
 
   <script src="shared.js"></script>
   <script src="popup.js"></script>
